@@ -1,0 +1,29 @@
+{
+  "name": "vs-enterprises-field",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "android:sync": "npm run build && cap sync android",
+    "managers:prepare": "node scripts/managers.mjs",
+    "managers:provision": "node scripts/managers.mjs --provision"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/camera": "^8.2.8",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/geolocation": "^8.2.6",
+    "@supabase/supabase-js": "^2.120.1",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.92.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "appId": "in.vsenterprises.field",
+  "appName": "VS Enterprises",
+  "webDir": "dist",
+  "loggingBehavior": "none"
+}

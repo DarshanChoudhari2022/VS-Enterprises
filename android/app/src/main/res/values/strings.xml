@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VS Enterprises</string>
+    <string name="title_activity_main">VS Enterprises</string>
+    <string name="package_name">in.vsenterprises.field</string>
+    <string name="custom_url_scheme">in.vsenterprises.field</string>
+</resources>

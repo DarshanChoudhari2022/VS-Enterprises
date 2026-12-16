@@ -4,9 +4,16 @@ VS Enterprises provides new home electricity connections. This internal Android 
 
 ## Run the preview
 
-1. Use Node.js 22 or later. Run `npm ci` and `npm run dev`.
+1. Use Node.js 22 or later. Run `npm ci` and `npm run dev:demo`.
 2. Open the Vite URL and select **Open preview**. Camera and location require browser permissions.
 3. Review saved entries under **Records**. Preview entries remain in this device’s app or browser storage.
+
+## Deploy the web app to Vercel
+
+1. Import this GitHub repository into Vercel and use `main` for production.
+2. Use the Vite framework preset, the repository root, `npm run build`, and the `dist` output directory. [Vercel’s Vite guide](https://vercel.com/docs/frameworks/frontend/vite)
+3. Set `VITE_SUPABASE_URL` to the Supabase project URL and `VITE_SUPABASE_PUBLISHABLE_KEY` to its publishable client key. Select Production and include Preview if you want preview deployments connected to Supabase. Keep database passwords and server keys in your private operator environment. [Vercel’s environment variable guide](https://vercel.com/docs/environment-variables)
+4. Deploy, then open the generated URL and sign in with a manager account. Redeploy after changing either build variable.
 
 ## Build Android
 
@@ -20,6 +27,8 @@ Pop-Location
 ```
 
 The APK builds to `android/app/build/outputs/apk/debug/app-debug.apk`. Android 7 and later can install the debug build. The release setup is in the [implementation guide](docs/implementation.md).
+
+To build the device-local demo, run `npm run android:sync:demo` and then run `.\gradlew.bat assembleDebug -PvsDemo` from the `android` directory. The output uses the same APK path. It installs as **VS Enterprises Demo**, with a separate app identifier and local records.
 
 ## Documentation
 

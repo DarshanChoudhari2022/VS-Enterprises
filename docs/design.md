@@ -11,7 +11,7 @@
 | Advance | Labour name, INR amount and optional notes. |
 | Records | Newest saved entries first. Filter by workflow and open each entry to inspect its details. |
 
-Use forest green for the app frame, light green for selected controls and light neutral surfaces for forms. The mobile layout stacks actions and keeps navigation at the bottom. Fields use visible labels and the workflow icons are paired with text.
+Use burnt orange for the lightning logo, primary actions and selected controls. The ivory app frame and forms use warm brown text, with a peach dashboard header. The mobile layout stacks actions and keeps navigation at the bottom. Fields use visible labels and the workflow icons are paired with text.
 
 ## Architecture
 
@@ -31,8 +31,10 @@ The Capacitor wrapper bundles the interface. The browser preview and Android sha
 
 ## Records
 
-Each record has a client-generated UUID, manager ID, workflow type, saved timestamp and structured payload. The timestamp on cloud records comes from Postgres. Attendance also stores the camera’s creation time, falling back to the device time at photo handoff, and the geolocation measurement time. Coordinates are stored with device-reported accuracy. An advance amount is stored as integer paise.
+Each record has a client-generated UUID, manager ID, workflow type, activity timestamp, server save timestamp, and structured payload. The activity timestamp preserves the entry time when a record syncs later. Attendance also stores the camera’s creation time, falling back to the device time at photo handoff, and the geolocation measurement time. Coordinates are stored with device-reported accuracy. An advance amount is stored as integer paise.
 
 Authentication uses an internal email alias derived from the manager’s username. The manager role lives in Auth app metadata. Row-level security scopes records to that role and the authenticated user ID. A private photo lives at `<manager-id>/<record-id>.jpg`. History opens it using a short-lived URL.
 
-Photo upload precedes attendance row insertion. The database checks that the photo exists in the manager’s private folder and validates the fields for each workflow. If a save fails, the form keeps the submitted values and photo together for retry. A retry uses the same record ID so an interrupted response does not create duplicates. If a manager abandons the form after a photo upload and before its row saves, the private project bucket can contain an unreferenced photo. Review those objects as part of backend maintenance.
+The app commits entries and pending photos to the manager’s device before attempting cloud sync. Uploads retry with increasing delays while the app is open. Photo upload precedes row insertion, and retries reuse the record ID and photo path. The database verifies that the photo exists in the manager’s private folder and validates each workflow.
+
+Cloud history loads in 30-record pages from a manager-scoped index. The device caches the latest page and the latest dashboard totals. The server counts the full day in India time even when more records exist than the history page contains. Pending photos can be viewed from the device. After sync, opening a photo requires access to the private bucket.

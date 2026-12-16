@@ -18,9 +18,9 @@ export async function photoFromCamera(result) {
 
 export async function captureNativePhoto() {
   return photoFromCamera(await Camera.takePhoto({
-    targetWidth: 1280,
-    targetHeight: 1280,
-    quality: 80,
+    targetWidth: 1024,
+    targetHeight: 1024,
+    quality: 74,
     includeMetadata: true,
   }));
 }

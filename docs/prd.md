@@ -21,7 +21,7 @@ Give five VS Enterprises managers an Android app to document crews performing ne
 - Labour, lineman and site names are entered as text. Labour names in a work entry can be split by commas or newlines.
 - Advances represent cash already paid and are recorded at face value. Entries are available for review after saving.
 - A second or third site belongs to the same work log, so the dashboard counts that work log once. Attendance counts saved check-ins, including repeat check-ins.
-- Cloud saves require a connection. The first release keeps unsaved input while the form is open and can retry a failed save.
+- A signed-in manager can save on the device when the connection drops. The app syncs while open when a connection becomes available. First sign-in and fetching uncached history require a connection.
 
 ## Acceptance criteria
 

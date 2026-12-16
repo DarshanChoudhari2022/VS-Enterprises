@@ -6,15 +6,16 @@ import {
   History, House, IndianRupee, LogOut, MapPin, ShieldCheck, X, Zap,
 } from 'lucide-react';
 import { AttendanceForm, AdvanceForm, WorkForm, ErrorNote, cameraDraftKey } from './forms.jsx';
-import { mode, watchSession, signIn, signOut, listRecords, saveRecord, recordPhotoUrl } from './repository.js';
+import { mode, watchSession, signIn, signOut, recordPhotoUrl } from './repository.js';
+import { useFieldRecords } from './use-field-records.js';
 import { dayKey, displayDate, displayTime, money } from './records.js';
 import { native } from './device.js';
 import './styles.css';
 
 const actions = {
-  attendance: { label: 'Attendance', title: 'Mark attendance', description: 'Capture a photo with GPS and time.', Icon: Camera, color: 'green', form: AttendanceForm },
-  work: { label: 'Work logs', title: 'Log site work', description: 'Record labour, lineman and work by site.', Icon: HardHat, color: 'amber', form: WorkForm },
-  advance: { label: 'Advances', title: 'Record advance', description: 'Log cash advances paid to labour.', Icon: IndianRupee, color: 'blue', form: AdvanceForm },
+  attendance: { label: 'Attendance', title: 'Mark attendance', description: 'Capture a photo with GPS and time.', Icon: Camera, color: 'attendance', form: AttendanceForm },
+  work: { label: 'Work logs', title: 'Log site work', description: 'Record labour, lineman and work by site.', Icon: HardHat, color: 'work', form: WorkForm },
+  advance: { label: 'Advances', title: 'Record advance', description: 'Log cash advances paid to labour.', Icon: IndianRupee, color: 'advance', form: AdvanceForm },
 };
 
 function Brand() {
@@ -46,7 +47,7 @@ function Login({ onLogin }) {
   return <main className="login-page">
     <Brand />
     <div className="login-card">
-      <span className="feature-icon green"><ShieldCheck size={25} /></span>
+      <span className="feature-icon attendance"><ShieldCheck size={25} /></span>
       <h1>{demo ? 'Field operations preview' : 'Manager sign-in'}</h1>
       <p>{demo ? 'Try attendance, site work and advances. Preview records stay on this device.' : 'Sign in to record your crew’s field activity.'}</p>
       {mode === 'invalid' ? <ErrorNote>App setup is incomplete. Both Supabase configuration values are required.</ErrorNote> :
@@ -80,17 +81,22 @@ function RecordList({ records, onOpen }) {
     const { title, subtitle } = describe(record);
     return <button className="record-row" key={record.id} onClick={() => onOpen(record)}>
       <span className={'feature-icon small ' + color}><Icon size={18} /></span>
-      <span className="record-name"><strong>{title}</strong><small>{subtitle}</small></span>
-      <time dateTime={record.recorded_at}>{displayTime(record.recorded_at)}</time>
+      <span className="record-name"><strong>{title}</strong><small>{subtitle}{record.pendingSync && ' · Pending sync'}</small></span>
+      <time dateTime={record.occurred_at || record.recorded_at}>{displayTime(record.occurred_at || record.recorded_at)}</time>
       <ChevronRight size={17} />
     </button>;
   })}</div>;
 }
 
-function Home({ records, onChange, onOpen, pending }) {
+function Home({ records, counts, onChange, onOpen, pending }) {
   const today = dayKey();
-  const current = records.filter((record) => dayKey(record.payload.capturedAt || record.recorded_at) === today);
-  const count = (kind) => current.filter((record) => record.kind === kind).length;
+  const current = records.filter((record) => dayKey(record.occurred_at || record.payload.capturedAt || record.recorded_at) === today);
+  const count = (kind) => {
+    const matching = current.filter((record) => record.kind === kind);
+    const synced = matching.filter((record) => !record.pendingSync).length;
+    const remote = counts?.day === today ? Number(counts[kind]) : 0;
+    return Math.max(synced, remote) + matching.length - synced;
+  };
 
   return <>
     <section className="hero">
@@ -127,16 +133,18 @@ function Home({ records, onChange, onOpen, pending }) {
   </>;
 }
 
-function HistoryView({ records, onOpen, pending }) {
-  const [filter, setFilter] = useState('all');
-  const entries = filter === 'all' ? records : records.filter((record) => record.kind === filter);
+function HistoryView({ historyRecords, onOpen, pending, filter, selectFilter, hasOlder, loadOlder, historyLoading }) {
   return <>
     <div className="page-heading"><h1>Records</h1><p>Review saved attendance, site work and advances.</p></div>
     <div className="filters" aria-label="Filter records">
       {[['all', 'All'], ...Object.entries(actions).map(([key, { label }]) => [key, label])].map(([key, label]) =>
-        <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+        <button key={key} aria-pressed={filter === key} onClick={() => selectFilter(key)}>{label}</button>)}
     </div>
-    {pending ? <p className="help">Loading records…</p> : <RecordList records={entries} onOpen={onOpen} />}
+    {(pending || (historyLoading && !historyRecords.length)) ? <p className="help">Loading records…</p>
+      : <RecordList records={historyRecords} onOpen={onOpen} />}
+    {hasOlder && <button className="secondary load-older" type="button" disabled={historyLoading} onClick={loadOlder}>
+      {historyLoading ? 'Loading records…' : 'Load older records'}
+    </button>}
   </>;
 }
 
@@ -161,7 +169,7 @@ function Details({ record }) {
   const { payload, kind } = record;
   return <div className="form-card details">
     <h1>{describe(record).title}</h1>
-    <p className="help">Saved {displayTime(record.recorded_at)}</p>
+    <p className="help">Recorded {displayTime(record.occurred_at || record.recorded_at)}{record.pendingSync && ' · Pending sync'}</p>
     {kind === 'attendance' && <>
       <ErrorNote>{error}</ErrorNote>
       {!photo && !error && <p className="help">Loading photo…</p>}
@@ -179,28 +187,12 @@ function Details({ record }) {
 
 function Workspace({ user, onLogout }) {
   const [page, setPage] = useState('home');
-  const [records, setRecords] = useState([]);
   const [selected, setSelected] = useState(null);
   const [origin, setOrigin] = useState('records');
   const [restored, setRestored] = useState(null);
-  const [pending, setPending] = useState(true);
-  const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   const action = actions[page];
-
-  async function refresh() {
-    setPending(true);
-    setLoadError('');
-    try {
-      setRecords(await listRecords());
-    } catch {
-      setLoadError('Records could not be loaded. Check your connection and retry.');
-    } finally {
-      setPending(false);
-    }
-  }
-
-  useEffect(() => { refresh(); }, []);
+  const field = useFieldRecords(user);
 
   useEffect(() => {
     if (!native) return;
@@ -229,10 +221,9 @@ function Workspace({ user, onLogout }) {
   }
 
   async function handleSave(record) {
-    await saveRecord(user, record);
+    await field.save(record);
     navigate('records');
-    setNotice('Record saved.');
-    refresh();
+    setNotice(mode === 'cloud' ? 'Record saved on this device.' : 'Record saved.');
   }
 
   async function handleLogout() {
@@ -251,10 +242,16 @@ function Workspace({ user, onLogout }) {
     </div></header>
     <main className="dashboard">
       {mode === 'demo' && <p className="demo-label"><span /> Preview mode · records saved on this device</p>}
+      {mode === 'cloud' && (!field.online || field.queued.length > 0) && <div className="notice" role="status">
+        <span>{field.syncing ? 'Syncing records…' : field.queued.length
+          ? `${field.queued.length} ${field.queued.length === 1 ? 'record' : 'records'} pending sync`
+          : 'Offline · showing device records'}</span>
+        {field.online && !field.syncing && <button className="text-button" onClick={() => field.syncNow()}>Sync now</button>}
+      </div>}
       {notice && <div className="notice" role="status">{notice}<button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><X size={17} /></button></div>}
-      {loadError && (page === 'home' || page === 'records') && <div className="notice"><ErrorNote>{loadError}</ErrorNote><button className="text-button" onClick={refresh}>Retry</button></div>}
-      {page === 'home' && <Home {...{ records, pending }} onChange={navigate} onOpen={openRecord} />}
-      {page === 'records' && <HistoryView {...{ records, pending }} onOpen={openRecord} />}
+      {field.loadError && (page === 'home' || page === 'records') && <div className="notice"><ErrorNote>{field.loadError}</ErrorNote><button className="text-button" onClick={field.refresh}>Retry</button></div>}
+      {page === 'home' && <Home records={field.recent} counts={field.counts} pending={field.initialLoading} onChange={navigate} onOpen={openRecord} />}
+      {page === 'records' && <HistoryView {...field} pending={field.initialLoading} onOpen={openRecord} />}
       {action && <>
         <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>
         <div className="page-heading"><h1>{action.title}</h1><p>{action.description}</p></div>

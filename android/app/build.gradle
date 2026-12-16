@@ -5,6 +5,11 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "in.vsenterprises.field"
+        manifestPlaceholders.launcherLabel = "@string/app_name"
+        if (project.hasProperty("vsDemo")) {
+            applicationIdSuffix ".demo"
+            manifestPlaceholders.launcherLabel = "VS Enterprises Demo"
+        }
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

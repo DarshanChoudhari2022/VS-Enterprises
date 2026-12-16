@@ -81,7 +81,7 @@ function WebCamera({ onPhoto, onCancel }) {
 
   function takePhoto() {
     const frame = video.current;
-    const scale = Math.min(1, 1280 / Math.max(frame.videoWidth, frame.videoHeight));
+    const scale = Math.min(1, 1024 / Math.max(frame.videoWidth, frame.videoHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(frame.videoWidth * scale);
     canvas.height = Math.round(frame.videoHeight * scale);
@@ -90,7 +90,7 @@ function WebCamera({ onPhoto, onCancel }) {
     canvas.toBlob((photo) => {
       if (photo) onPhoto({ photo, capturedAt });
       else setError('The photo could not be captured. Try again.');
-    }, 'image/jpeg', 0.8);
+    }, 'image/jpeg', 0.74);
   }
 
   return <section className="camera-panel" aria-label="Live camera">

@@ -16,8 +16,8 @@ Give five VS Enterprises managers an Android app to document crews performing ne
 
 ## Product decisions for review
 
-- A manager signs in on the field device and hands it to the labourer for photo capture. Labourers have no separate account in this version.
-- Managers see the records they created. A company-wide manager or owner view would require a defined access model.
+- An employee signs in to the employee APK with an individual account and checks in under their assigned name. Managers can still record attendance on behalf of a labourer using the manager APK.
+- Managers see the records they created and the check-ins assigned to them. A company-wide manager or owner view would require a defined access model.
 - Labour, lineman and site names are entered as text. Labour names in a work entry can be split by commas or newlines.
 - Advances represent cash already paid and are recorded at face value. Entries are available for review after saving.
 - A second or third site belongs to the same work log, so the dashboard counts that work log once. Attendance counts saved check-ins, including repeat check-ins.

@@ -6,13 +6,19 @@ The React interface, Android wrapper, device-local preview, Supabase record modu
 
 ## Connect Supabase
 
-1. Apply the migrations in order using Supabase migrations or the SQL Editor. Start with [field records and photo storage](../supabase/migrations/202612160001_field_records.sql), then apply [workflow validation](../supabase/migrations/202612160002_validate_workflows.sql) and [indexed history and dashboard totals](../supabase/migrations/202612160003_sync_and_history.sql).
+1. Apply the migrations in numerical order. The [migration folder](../supabase/migrations/) contains the records and photo setup, workflow validation, history indexing, employee attendance, and assigned-manager photo access.
 2. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` using the project URL and publishable client key. Vite embeds client configuration in the build.
 3. Run `npm run managers:prepare` to create the initial credential sheet at `.local/manager-credentials.json`. Repeating this command preserves the generated passwords. Usernames are `manager01` through `manager05`.
 4. In an operator terminal with `SUPABASE_URL` and `SUPABASE_SERVER_KEY` set, run `npm run managers:provision`. The server key belongs in the operator environment. Each provisioned account receives the manager role. The command keeps existing manager passwords intact and rejects non-manager accounts occupying the intended usernames.
 5. Rebuild the app with `npm run android:sync`, then run the Android build command in the README. For distribution, sign the release with the company’s Android signing key. Share each manager’s password directly with that manager.
 
 Keep the local credential sheet private and preserve an authorized copy. The internal email aliases support username-based sign-in. Password resets are handled by an operator through Supabase.
+
+## Add an employee
+
+In the operator terminal with `SUPABASE_URL` and `SUPABASE_SERVER_KEY` set, run `npm run employees:provision -- employee02 "Employee Full Name" manager01`. The command creates an account assigned to the named manager and writes its initial credentials to `.local/employees/employee02.json`. Share the username, password and employee APK privately with that employee.
+
+Supabase uses the employee's assigned manager and name from Auth app metadata. Employees can submit attendance under their own account and read their own check-ins. Managers can view assigned employee attendance and its photo. Existing manager-entered attendance, work logs, and advances use the manager's account.
 
 ## Device and backend checks before rollout
 

@@ -1,11 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { createStore, del, get, set, update, values } from 'idb-keyval';
-import { managerEmail } from './managers.js';
+import { employeeEmail, managerEmail } from './managers.js';
 
 const demoBuild = import.meta.env.MODE === 'demo';
+export const employeeEdition = import.meta.env.MODE === 'employee';
 const url = demoBuild ? undefined : import.meta.env.VITE_SUPABASE_URL;
 const key = demoBuild ? undefined : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-export const mode = url && key ? 'cloud' : url || key ? 'invalid' : 'demo';
+export const mode = url && key ? 'cloud' : url || key || employeeEdition ? 'invalid' : 'demo';
 const supabase = mode === 'cloud'
   ? createClient(url, key, { auth: { detectSessionInUrl: false }, global: { fetch: boundedFetch } })
   : null;
@@ -15,7 +16,7 @@ const bucket = 'attendance-photos';
 const cacheStore = createStore('vs-enterprises-cache', 'history');
 const outboxes = new Map();
 const pageSize = 30;
-const recordColumns = 'id,kind,recorded_at,occurred_at,payload';
+const recordColumns = 'id,kind,recorded_at,occurred_at,payload,employee_id';
 
 async function boundedFetch(input, options) {
   const controller = new AbortController();
@@ -46,8 +47,13 @@ export function orderRecords(records) {
   );
 }
 
-function manager(session) {
+function account(session) {
   const user = session?.user;
+  if (employeeEdition) {
+    const employee = user?.app_metadata?.vs_employee;
+    if (!employee?.manager_id || !employee?.name) return null;
+    return { id: user.id, name: employee.name, managerId: employee.manager_id };
+  }
   if (user?.app_metadata?.vs_manager !== true) return null;
   return { id: user.id, name: user.user_metadata?.name || user.email.split('@')[0] };
 }
@@ -57,7 +63,7 @@ export function watchSession(onChange) {
     onChange(mode === 'demo' && sessionStorage.getItem('vs-demo') ? demoUser : null);
     return () => {};
   }
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => onChange(manager(session)));
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => onChange(account(session)));
   return () => data.subscription.unsubscribe();
 }
 
@@ -66,12 +72,13 @@ export async function signIn(username, password) {
     sessionStorage.setItem('vs-demo', '1');
     return demoUser;
   }
-  const { data, error } = await supabase.auth.signInWithPassword({ email: managerEmail(username), password });
+  const email = (employeeEdition ? employeeEmail : managerEmail)(username);
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
-  const user = manager(data.session);
+  const user = account(data.session);
   if (!user) {
     await supabase.auth.signOut({ scope: 'local' });
-    throw new Error('This account does not have manager access.');
+    throw new Error(employeeEdition ? 'This account is not assigned to a manager.' : 'This account does not have manager access.');
   }
   return user;
 }
@@ -95,7 +102,7 @@ export async function readLocalRecords(user) {
 
 export async function listRecords(user, before, kind) {
   let query = supabase.from('field_records')
-    .select(recordColumns).eq('manager_id', user.id)
+    .select(recordColumns).eq(employeeEdition ? 'employee_id' : 'manager_id', user.id)
     .order('occurred_at', { ascending: false }).order('id', { ascending: false }).limit(pageSize + 1);
 
   if (before) {
@@ -110,6 +117,7 @@ export async function listRecords(user, before, kind) {
 }
 
 export async function readCounts() {
+  if (employeeEdition) return null;
   const { data, error } = await supabase.rpc('field_dashboard_counts').single();
   if (error) throw error;
   return data;
@@ -135,12 +143,16 @@ async function sendRecord(user, { id, kind, occurred_at, payload, photo }) {
     payload = { ...payload, photoPath };
   }
   const table = supabase.from('field_records');
-  const result = await table.insert({ id, kind, occurred_at, payload, manager_id: user.id })
+  const manager_id = user.managerId ?? user.id;
+  const result = await table.insert({
+    id, kind, occurred_at, payload, manager_id,
+    employee_id: employeeEdition ? user.id : null,
+  })
     .select(recordColumns).single();
   if (!result.error) return result.data;
   if (result.error.code !== '23505') throw result.error;
 
-  const existing = await table.select(recordColumns).eq('manager_id', user.id).eq('id', id).single();
+  const existing = await table.select(recordColumns).eq('manager_id', manager_id).eq('id', id).single();
   if (existing.error) throw existing.error;
   return existing.data;
 }

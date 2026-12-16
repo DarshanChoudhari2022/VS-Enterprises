@@ -29,6 +29,8 @@ flowchart LR
 
 The Capacitor wrapper bundles the interface. The browser preview and Android share validation and screens. Device capture and record storage have separate modules so form logic remains independent of the platform.
 
+The Manager APK and Vercel build use the manager sign-in. The Employee APK has a separate Android package and opens directly to check-in after employee sign-in. It reuses the attendance form, device queue, and record details. Supabase assigns each employee to a manager and supplies the employee's name.
+
 ## Records
 
 Each record has a client-generated UUID, manager ID, workflow type, activity timestamp, server save timestamp, and structured payload. The activity timestamp preserves the entry time when a record syncs later. Attendance also stores the camera’s creation time, falling back to the device time at photo handoff, and the geolocation measurement time. Coordinates are stored with device-reported accuracy. An advance amount is stored as integer paise.

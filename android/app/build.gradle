@@ -5,15 +5,18 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "in.vsenterprises.field"
-        manifestPlaceholders.launcherLabel = "@string/app_name"
-        if (project.hasProperty("vsDemo")) {
+        manifestPlaceholders.launcherLabel = "VS Enterprises Manager"
+        if (project.hasProperty("vsEmployee")) {
+            applicationIdSuffix ".employee"
+            manifestPlaceholders.launcherLabel = "VS Enterprises Employee"
+        } else if (project.hasProperty("vsDemo")) {
             applicationIdSuffix ".demo"
             manifestPlaceholders.launcherLabel = "VS Enterprises Demo"
         }
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -6,7 +6,7 @@ import {
   History, House, IndianRupee, LogOut, MapPin, ShieldCheck, X, Zap,
 } from 'lucide-react';
 import { AttendanceForm, AdvanceForm, WorkForm, ErrorNote, cameraDraftKey } from './forms.jsx';
-import { mode, watchSession, signIn, signOut, recordPhotoUrl } from './repository.js';
+import { employeeEdition, mode, watchSession, signIn, signOut, recordPhotoUrl } from './repository.js';
 import { useFieldRecords } from './use-field-records.js';
 import { dayKey, displayDate, displayTime, money } from './records.js';
 import { native } from './device.js';
@@ -21,7 +21,7 @@ const actions = {
 function Brand() {
   return <div className="brand">
     <span className="brand-icon"><Zap size={23} strokeWidth={2.5} /></span>
-    <span><strong>VS Enterprises</strong><small>Field Operations</small></span>
+    <span><strong>VS Enterprises</strong><small>{employeeEdition ? 'Employee Attendance' : 'Field Operations'}</small></span>
   </div>;
 }
 
@@ -48,8 +48,10 @@ function Login({ onLogin }) {
     <Brand />
     <div className="login-card">
       <span className="feature-icon attendance"><ShieldCheck size={25} /></span>
-      <h1>{demo ? 'Field operations preview' : 'Manager sign-in'}</h1>
-      <p>{demo ? 'Try attendance, site work and advances. Preview records stay on this device.' : 'Sign in to record your crew’s field activity.'}</p>
+      <h1>{demo ? 'Field operations preview' : employeeEdition ? 'Employee sign-in' : 'Manager sign-in'}</h1>
+      <p>{demo ? 'Try attendance, site work and advances. Preview records stay on this device.'
+        : employeeEdition ? 'Use the username and password issued for your attendance.'
+        : 'Sign in to record your crew’s field activity.'}</p>
       {mode === 'invalid' ? <ErrorNote>App setup is incomplete. Both Supabase configuration values are required.</ErrorNote> :
         <form onSubmit={handleSubmit}>
           {!demo && <>
@@ -67,7 +69,7 @@ function describe(record) {
   const { kind, payload } = record;
   if (kind === 'work') return { title: payload.sites[0].site, subtitle: payload.sites.length + (payload.sites.length === 1 ? ' site logged' : ' sites logged') };
   if (kind === 'advance') return { title: payload.worker, subtitle: money(payload.amountPaise) + ' advance' };
-  return { title: payload.worker, subtitle: 'Attendance captured' };
+  return { title: payload.worker, subtitle: record.employee_id && !employeeEdition ? 'Employee check-in' : 'Attendance captured' };
 }
 
 function RecordList({ records, onOpen }) {
@@ -133,13 +135,17 @@ function Home({ records, counts, onChange, onOpen, pending }) {
   </>;
 }
 
-function HistoryView({ historyRecords, onOpen, pending, filter, selectFilter, hasOlder, loadOlder, historyLoading }) {
+function HistoryView({ historyRecords, onOpen, pending, filter, selectFilter, hasOlder, loadOlder, historyLoading, refresh, online }) {
   return <>
-    <div className="page-heading"><h1>Records</h1><p>Review saved attendance, site work and advances.</p></div>
-    <div className="filters" aria-label="Filter records">
+    <div className="page-heading">
+      <h1>{employeeEdition ? 'My attendance' : 'Records'}</h1>
+      <p>{employeeEdition ? 'Review your saved check-ins.' : 'Review employee attendance, site work and advances.'}</p>
+      {mode === 'cloud' && <button className="text-button" type="button" disabled={!online} onClick={refresh}>Refresh records</button>}
+    </div>
+    {!employeeEdition && <div className="filters" aria-label="Filter records">
       {[['all', 'All'], ...Object.entries(actions).map(([key, { label }]) => [key, label])].map(([key, label]) =>
         <button key={key} aria-pressed={filter === key} onClick={() => selectFilter(key)}>{label}</button>)}
-    </div>
+    </div>}
     {(pending || (historyLoading && !historyRecords.length)) ? <p className="help">Loading records…</p>
       : <RecordList records={historyRecords} onOpen={onOpen} />}
     {hasOlder && <button className="secondary load-older" type="button" disabled={historyLoading} onClick={loadOlder}>
@@ -186,7 +192,7 @@ function Details({ record }) {
 }
 
 function Workspace({ user, onLogout }) {
-  const [page, setPage] = useState('home');
+  const [page, setPage] = useState(employeeEdition ? 'attendance' : 'home');
   const [selected, setSelected] = useState(null);
   const [origin, setOrigin] = useState('records');
   const [restored, setRestored] = useState(null);
@@ -253,7 +259,7 @@ function Workspace({ user, onLogout }) {
       {page === 'home' && <Home records={field.recent} counts={field.counts} pending={field.initialLoading} onChange={navigate} onOpen={openRecord} />}
       {page === 'records' && <HistoryView {...field} pending={field.initialLoading} onOpen={openRecord} />}
       {action && <>
-        <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>
+        {!employeeEdition && <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>}
         <div className="page-heading"><h1>{action.title}</h1><p>{action.description}</p></div>
         <action.form user={user} onSave={handleSave} restored={restored} />
       </>}
@@ -263,8 +269,12 @@ function Workspace({ user, onLogout }) {
       </>}
     </main>
     <nav className="bottom-nav" aria-label="Main navigation">
-      <button aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}><House size={20} /> Dashboard</button>
-      <button aria-current={page === 'records' || page === 'details' ? 'page' : undefined} onClick={() => navigate('records')}><History size={20} /> Records</button>
+      {employeeEdition
+        ? <button aria-current={page === 'attendance' ? 'page' : undefined} onClick={() => navigate('attendance')}><Camera size={20} /> Check in</button>
+        : <button aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}><House size={20} /> Dashboard</button>}
+      <button aria-current={page === 'records' || page === 'details' ? 'page' : undefined} onClick={() => navigate('records')}>
+        <History size={20} /> {employeeEdition ? 'My attendance' : 'Records'}
+      </button>
     </nav>
   </div>;
 }

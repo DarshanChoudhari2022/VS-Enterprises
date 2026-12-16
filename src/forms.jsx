@@ -104,7 +104,9 @@ function WebCamera({ onPhoto, onCancel }) {
 }
 
 export function AttendanceForm({ user, onSave, restored }) {
+  const employee = Boolean(user.managerId);
   const [worker, setWorker] = useState(restored?.worker || '');
+  const workerName = employee ? user.name : worker;
   const [evidence, setEvidence] = useState(null);
   const [preview, setPreview] = useState('');
   const [location, setLocation] = useState(null);
@@ -159,7 +161,7 @@ export function AttendanceForm({ user, onSave, restored }) {
       return;
     }
     setCapturing(true);
-    localStorage.setItem(cameraDraftKey, JSON.stringify({ owner: user.id, worker }));
+    localStorage.setItem(cameraDraftKey, JSON.stringify({ owner: user.id, worker: workerName }));
     try {
       attachPhoto(await captureNativePhoto());
     } catch (error) {
@@ -173,12 +175,13 @@ export function AttendanceForm({ user, onSave, restored }) {
   return <form className="form-card" onSubmit={(event) => {
     event.preventDefault();
     submit(() => {
-      if (!worker.trim() || !evidence || !location) throw new Error('Enter a labour name and capture a photo and location.');
-      return { kind: 'attendance', photo: evidence.photo, payload: { worker: worker.trim(), capturedAt: evidence.capturedAt, location } };
+      if (!workerName.trim() || !evidence || !location) throw new Error('A labour name, photo and location are required.');
+      return { kind: 'attendance', photo: evidence.photo, payload: { worker: workerName.trim(), capturedAt: evidence.capturedAt, location } };
     });
   }}>
     <fieldset disabled={busy || attempted}>
-      <Field label="Labour name" placeholder="e.g. Ramesh Patil" value={worker} onChange={(event) => setWorker(event.target.value)} maxLength={120} />
+      <Field label={employee ? 'Your name' : 'Labour name'} placeholder="e.g. Ramesh Patil"
+        value={workerName} readOnly={employee} onChange={(event) => setWorker(event.target.value)} maxLength={120} />
       <div className="field">
         <span>Attendance photo</span>
         {webCamera ? <WebCamera onPhoto={attachPhoto} onCancel={() => setWebCamera(false)} /> : <>

@@ -6,11 +6,14 @@
   "scripts": {
     "dev": "vite",
     "dev:demo": "vite --mode demo",
+    "dev:employee": "vite --mode employee",
     "build": "vite build",
     "android:sync": "npm run build && cap sync android",
     "android:sync:demo": "vite build --mode demo && cap sync android",
+    "android:sync:employee": "vite build --mode employee && cap sync android",
     "managers:prepare": "node scripts/managers.mjs",
-    "managers:provision": "node scripts/managers.mjs --provision"
+    "managers:provision": "node scripts/managers.mjs --provision",
+    "employees:provision": "node scripts/employees.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",

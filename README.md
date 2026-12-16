@@ -28,7 +28,13 @@ Pop-Location
 
 The APK builds to `android/app/build/outputs/apk/debug/app-debug.apk`. Android 7 and later can install the debug build. The release setup is in the [implementation guide](docs/implementation.md).
 
+The default build installs as **VS Enterprises Manager**. To build **VS Enterprises Employee**, run `npm run android:sync:employee` and then `.\gradlew.bat assembleDebug -PvsEmployee` from the `android` directory. Copy each APK before building the next edition because both builds use the same output path.
+
 To build the device-local demo, run `npm run android:sync:demo` and then run `.\gradlew.bat assembleDebug -PvsDemo` from the `android` directory. The output uses the same APK path. It installs as **VS Enterprises Demo**, with a separate app identifier and local records.
+
+## Employee check-in
+
+Employees sign in with their individual account, open **Check in**, take a live photo, allow location access, then tap **Save attendance**. The app fills in their name and records photo time and GPS. A pending check-in stays on their device and syncs when the connection returns while the app is open. The assigned manager can open **Records → Attendance** and refresh to see synced check-ins.
 
 ## Documentation
 

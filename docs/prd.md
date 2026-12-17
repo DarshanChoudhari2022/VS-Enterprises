@@ -17,7 +17,9 @@ Give five VS Enterprises managers an Android app to document crews performing ne
 ## Product decisions for review
 
 - An employee signs in to the employee APK with an individual account and checks in under their assigned name. Managers can still record attendance on behalf of a labourer using the manager APK.
-- Managers see the records they created and the check-ins assigned to them. A company-wide manager or owner view would require a defined access model.
+- Managers can see all employee and manager-marked attendance. Their individual work logs and advances are private to their manager account. Monthly attendance combines check-in sites with work sites for an unambiguously named employee.
+- Monthly totals count each IST date with at least one check-in as one present day. Dates with site work alone are marked separately. Employees see only their own check-ins.
+- Super Admins create manager and employee accounts and reset sign-in details. Signed-in users can also change their own username and password.
 - Labour, lineman and site names are entered as text. Labour names in a work entry can be split by commas or newlines.
 - Advances represent cash already paid and are recorded at face value. Entries are available for review after saving.
 - A second or third site belongs to the same work log, so the dashboard counts that work log once. Attendance counts saved check-ins, including repeat check-ins.

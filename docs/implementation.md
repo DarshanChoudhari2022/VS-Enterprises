@@ -18,7 +18,13 @@ Keep the local credential sheet private and preserve an authorized copy. The int
 
 In the operator terminal with `SUPABASE_URL` and `SUPABASE_SERVER_KEY` set, run `npm run employees:provision -- employee02 "Employee Full Name" manager01`. The command creates an account assigned to the named manager and writes its initial credentials to `.local/employees/employee02.json`. Share the username, password and employee APK privately with that employee.
 
-Supabase uses the employee's assigned manager and name from Auth app metadata. Employees can submit attendance under their own account and read their own check-ins. Managers can view assigned employee attendance and its photo. Existing manager-entered attendance, work logs, and advances use the manager's account.
+Supabase uses the employee's assigned manager and name from Auth app metadata. Employees can submit and read their own attendance. Managers can view all synced attendance and its photos. Work-log details and advances stay with the manager who recorded them. The monthly calendar can also show site names from work logs when the labour name matches a unique employee account.
+
+## Manage accounts
+
+Sign in on the manager website or APK using a Super Admin account. **Accounts** lets you add a manager, add an employee assigned to a manager, or change an existing username or password. Account changes require current Super Admin password confirmation. Anyone signed in can change their own sign-in details in **Account settings**. The username changes independently of the account ID and therefore keeps that account's records and assignments.
+
+In a new Supabase project, bootstrap the first Super Admin using the Auth Admin API in an operator environment. Create a confirmed account with an alias in the `@managers.vsenterprises.invalid` domain and trusted app metadata `{"vs_admin": true}`. Set a private initial password. Admin resets end the target account's refresh sessions. Existing access tokens expire on the project's Auth token schedule.
 
 ## Device and backend checks before rollout
 

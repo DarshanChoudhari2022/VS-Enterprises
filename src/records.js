@@ -19,10 +19,10 @@ export function workPayload(sites) {
       );
       const names = splitNames(workers);
       if (!index || Object.values(entry).some((value) => value.trim())) {
-        if (!names.length || !lineman || !site || !work || !description) {
-          throw new Error('Fill all five fields for site ' + (index + 1) + ', or remove the extra site.');
+        if (!names.length || !lineman || !site || !work) {
+          throw new Error('Fill employee names, lineman, site and work for site ' + (index + 1) + ', or remove the extra site.');
         }
-        return { workers: names, lineman, site, work, description };
+        return { workers: names, lineman, site, work, ...(description ? { description } : {}) };
       }
       return null;
     }).filter(Boolean),
@@ -31,7 +31,7 @@ export function workPayload(sites) {
 
 export function advancePayload(worker, amount, notes) {
   const value = amount.trim();
-  if (!worker.trim()) throw new Error('Enter a labour name.');
+  if (!worker.trim()) throw new Error('Enter an employee name.');
   if (!/^\d{1,8}(\.\d{1,2})?$/.test(value)) throw new Error('Enter a valid rupee amount with up to two decimals.');
   const [rupees, fraction = ''] = value.split('.');
   const amountPaise = Number(rupees) * 100 + Number(fraction.padEnd(2, '0'));

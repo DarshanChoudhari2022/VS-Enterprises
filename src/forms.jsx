@@ -5,6 +5,10 @@ import { advancePayload, blankSite, displayTime, workPayload } from './records.j
 
 export const cameraDraftKey = 'vs-camera-draft';
 
+export function mapsUrl(location) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${location.latitude},${location.longitude}`)}`;
+}
+
 export function ErrorNote({ children }) {
   return children && <p className="error-note" role="alert">{children}</p>;
 }
@@ -103,9 +107,12 @@ function WebCamera({ onPhoto, onCancel }) {
   </section>;
 }
 
-export function AttendanceForm({ user, onSave, restored }) {
-  const employee = Boolean(user.managerId);
+function PhotoLocationForm({ kind, user, onSave, restored }) {
+  const isSiteVisit = kind === 'site_visit';
+  const employee = Boolean(user?.managerId);
   const [worker, setWorker] = useState(restored?.worker || '');
+  const [site, setSite] = useState(restored?.site || '');
+  const [notes, setNotes] = useState('');
   const workerName = employee ? user.name : worker;
   const [evidence, setEvidence] = useState(null);
   const [preview, setPreview] = useState('');
@@ -140,7 +147,7 @@ export function AttendanceForm({ user, onSave, restored }) {
   useEffect(() => {
     if (!restored) return;
     setCapturing(true);
-    if (restored.data) photoFromCamera(restored.data).then(attachPhoto).catch((error) => setCaptureError(error.message)).finally(() => setCapturing(false));
+    if (restored.data) photoFromCamera(restored.data).then(attachPhoto).catch((err) => setCaptureError(err.message)).finally(() => setCapturing(false));
     else {
       setCaptureError('The previous camera session ended. Take a new photo to continue.');
       setCapturing(false);
@@ -161,33 +168,42 @@ export function AttendanceForm({ user, onSave, restored }) {
       return;
     }
     setCapturing(true);
-    localStorage.setItem(cameraDraftKey, JSON.stringify({ owner: user.id, worker: workerName }));
+    localStorage.setItem(cameraDraftKey, JSON.stringify({ owner: user?.id || 'public', kind, worker: workerName, site }));
     try {
       attachPhoto(await captureNativePhoto());
-    } catch (error) {
-      setCaptureError(error.code === 'OS-PLUG-CAMR-0006' ? 'Photo capture canceled.' : 'Camera unavailable. Allow camera access and try again.');
+    } catch (err) {
+      setCaptureError(err.code === 'OS-PLUG-CAMR-0006' ? 'Photo capture canceled.' : 'Camera unavailable. Allow camera access and try again.');
     } finally {
       localStorage.removeItem(cameraDraftKey);
       setCapturing(false);
     }
   }
 
+  const photoNoun = isSiteVisit ? 'site visit' : 'attendance';
   return <form className="form-card" onSubmit={(event) => {
     event.preventDefault();
     submit(() => {
-      if (!workerName.trim() || !evidence || !location) throw new Error('A labour name, photo and location are required.');
-      return { kind: 'attendance', photo: evidence.photo, payload: { worker: workerName.trim(), capturedAt: evidence.capturedAt, location } };
+      if (!workerName.trim() || !evidence || !location) throw new Error('An employee name, photo and location are required.');
+      if ((employee || isSiteVisit) && !site.trim()) throw new Error('Enter the site name or address.');
+      const payload = { worker: workerName.trim(), capturedAt: evidence.capturedAt, location };
+      if (site.trim()) payload.site = site.trim();
+      if (isSiteVisit && notes.trim()) payload.notes = notes.trim();
+      return { kind, photo: evidence.photo, payload };
     });
   }}>
     <fieldset disabled={busy || attempted}>
-      <Field label={employee ? 'Your name' : 'Labour name'} placeholder="e.g. Ramesh Patil"
+      <Field label={employee ? 'Your name' : 'Employee name'} placeholder="e.g. Ramesh Patil"
         value={workerName} readOnly={employee} onChange={(event) => setWorker(event.target.value)} maxLength={120} />
+      <Field label="Site" placeholder="Enter site name or address" optional={!employee && !isSiteVisit}
+        value={site} onChange={(event) => setSite(event.target.value)} maxLength={300} />
+      {isSiteVisit && <Field label="Visit notes" optional multiline placeholder="Describe work or inspection at this site"
+        value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1000} />}
       <div className="field">
-        <span>Attendance photo</span>
+        <span>{isSiteVisit ? 'Site visit photo' : 'Attendance photo'}</span>
         {webCamera ? <WebCamera onPhoto={attachPhoto} onCancel={() => setWebCamera(false)} /> : <>
-          {evidence && preview && <img className="evidence" src={preview} alt="Captured attendance photo" />}
+          {evidence && preview && <img className="evidence" src={preview} alt={'Captured ' + photoNoun + ' photo'} />}
           <button type="button" className="photo-button" onClick={takePhoto} disabled={capturing || locating}>
-            <Camera size={20} /> {capturing ? 'Opening camera…' : evidence ? 'Retake photo' : 'Take attendance photo'}
+            <Camera size={20} /> {capturing ? 'Opening camera…' : evidence ? 'Retake photo' : `Take ${photoNoun} photo`}
           </button>
         </>}
       </div>
@@ -197,23 +213,34 @@ export function AttendanceForm({ user, onSave, restored }) {
         <div>
           <strong>{locating ? 'Getting location…' : location ? 'Location captured' : 'GPS location'}</strong>
           <small>{location
-            ? location.latitude.toFixed(5) + ', ' + location.longitude.toFixed(5) + ' · ±' + Math.round(location.accuracy) + ' m'
-            : 'Captured after the attendance photo.'}</small>
+            ? <a className="map-link" href={mapsUrl(location)} target="_blank" rel="noopener noreferrer">
+                {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{Math.round(location.accuracy)} m · Open map
+              </a>
+            : `Captured after the ${photoNoun} photo.`}</small>
         </div>
         {locationError && <button className="text-button" type="button" onClick={locate}>Retry GPS</button>}
       </div>
       {evidence && <p className="help">Photo captured {displayTime(evidence.capturedAt)}</p>}
       <ErrorNote>{locationError}</ErrorNote>
     </fieldset>
-    <SaveButton {...{ attempted, busy, error }} disabled={capturing || locating || webCamera || !location} label="Save attendance" />
+    <SaveButton {...{ attempted, busy, error }} disabled={capturing || locating || webCamera || !location}
+      label={isSiteVisit ? 'Save site visit' : 'Save attendance'} />
   </form>;
+}
+
+export function AttendanceForm(props) {
+  return <PhotoLocationForm kind="attendance" {...props} />;
+}
+
+export function SiteVisitForm(props) {
+  return <PhotoLocationForm kind="site_visit" {...props} />;
 }
 
 export function WorkForm({ onSave }) {
   const [sites, setSites] = useState(() => [{ id: crypto.randomUUID(), ...blankSite() }]);
   const { busy, error, attempted, submit } = useSubmission(onSave);
   const fields = [
-    ['workers', 'Labour names', 'e.g. Ramesh Patil, Suresh Jadhav', true],
+    ['workers', 'Employee names', 'e.g. Ramesh Patil, Suresh Jadhav', true],
     ['lineman', 'Lineman', 'Enter lineman name'],
     ['site', 'Site', 'Enter site name or address'],
     ['work', 'Work', 'e.g. New meter installation'],
@@ -230,7 +257,9 @@ export function WorkForm({ onSave }) {
           <h2>Site {index + 1} {!!index && <small>Optional</small>}</h2>
           {!!index && <button type="button" className="secondary compact" aria-label={'Remove site ' + (index + 1)} onClick={() => setSites(sites.filter((site) => site.id !== entry.id))}><Trash2 size={17} /> Remove</button>}
         </div>
-        {fields.map(([key, label, placeholder, multiline]) => <Field key={key} label={label} required={index === 0} multiline={multiline} placeholder={placeholder}
+        {fields.map(([key, label, placeholder, multiline]) => <Field key={key} label={label}
+          optional={key === 'description' || index > 0} required={index === 0 && key !== 'description'}
+          multiline={multiline} placeholder={placeholder}
           value={entry[key]} maxLength={key === 'description' ? 1000 : 300}
           onChange={(event) => setSites(sites.map((site) => site.id === entry.id ? { ...site, [key]: event.target.value } : site))} />)}
       </section>)}
@@ -248,7 +277,7 @@ export function AdvanceForm({ onSave }) {
     submit(() => ({ kind: 'advance', payload: advancePayload(fields.get('worker'), fields.get('amount'), fields.get('notes')) }));
   }}>
     <fieldset disabled={busy || attempted}>
-      <Field label="Labour name" name="worker" placeholder="e.g. Ramesh Patil" maxLength={120} />
+      <Field label="Employee name" name="worker" placeholder="e.g. Ramesh Patil" maxLength={120} />
       <Field label="Amount (₹)" name="amount" inputMode="decimal" placeholder="0.00" maxLength={11} />
       <Field label="Notes" name="notes" optional multiline placeholder="Purpose of the advance" maxLength={1000} />
     </fieldset>

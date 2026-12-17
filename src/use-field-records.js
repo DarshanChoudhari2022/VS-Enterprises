@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  cacheHistory, listRecords, mode, orderRecords, readCounts, readLocalRecords, saveRecord, syncRecords,
+  cacheHistory, listRecords, mode, orderRecords, readCounts, readLocalRecords, recordKey, saveRecord, syncRecords,
 } from './repository.js';
 
 const connected = mode === 'cloud';
 
 function mergedRecords(...groups) {
-  return orderRecords([...new Map(groups.flat().map((record) => [record.id, record])).values()]);
+  return orderRecords([...new Map(groups.flat().map((record) => [recordKey(record), record])).values()]);
 }
 
 export function useFieldRecords(user) {
@@ -43,7 +43,7 @@ export function useFieldRecords(user) {
     refreshing.current = true;
     setLoadError('');
     try {
-      const [page, totals] = await Promise.allSettled([listRecords(user, null, 'all'), readCounts()]);
+      const [page, totals] = await Promise.allSettled([listRecords(user, null, 'all'), readCounts(user)]);
       if (!active.current) return;
       const snapshot = {};
       if (page.status === 'fulfilled') {
@@ -178,9 +178,9 @@ export function useFieldRecords(user) {
     }
   }
 
-  const remoteIds = new Set(recent.map(({ id }) => id));
+  const remoteIds = new Set(recent.map(recordKey));
   const recentAndQueued = mergedRecords(recent, queued.map((record) => ({
-    ...record, pendingSync: !remoteIds.has(record.id),
+    ...record, pendingSync: !remoteIds.has(recordKey(record)),
   })));
   const current = history[filter];
   const historyRecords = mergedRecords(current?.items ?? [], recentAndQueued)

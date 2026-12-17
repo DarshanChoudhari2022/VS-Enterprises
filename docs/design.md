@@ -29,7 +29,9 @@ flowchart LR
 
 The Capacitor wrapper bundles the interface. The browser preview and Android share validation and screens. Device capture and record storage have separate modules so form logic remains independent of the platform.
 
-The Manager APK and Vercel build use the manager sign-in. The Employee APK has a separate Android package and opens directly to check-in after employee sign-in. It reuses the attendance form, device queue, and record details. Supabase assigns each employee to a manager and supplies the employee's name.
+The Manager APK and Vercel build use the manager and Super Admin sign-in. The Employee APK has a separate Android package and opens directly to check-in after employee sign-in. It reuses the attendance form, device queue, and record details. Supabase assigns each employee to a manager and supplies the employee's name. Manager navigation moves from the bottom on phones to the header on laptops.
+
+The monthly view uses an employee list and calendar. A day with attendance counts once even when there are several check-ins or several sites. Work sites are combined with the site entered at check-in when a labour name matches a single employee. Work-only days are marked separately.
 
 ## Records
 

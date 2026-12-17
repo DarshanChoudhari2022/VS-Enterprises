@@ -34,7 +34,9 @@ To build the device-local demo, run `npm run android:sync:demo` and then run `.\
 
 ## Employee check-in
 
-Employees sign in with their individual account, open **Check in**, take a live photo, allow location access, then tap **Save attendance**. The app fills in their name and records photo time and GPS. A pending check-in stays on their device and syncs when the connection returns while the app is open. The assigned manager can open **Records → Attendance** and refresh to see synced check-ins.
+Employees sign in with their individual account, open **Check in**, enter their site, take a live photo, allow location access, then tap **Save attendance**. The app fills in their name and records photo time and GPS. A pending check-in stays on their device and syncs when the connection returns while the app is open.
+
+Managers open **Records → Attendance** for the team’s synced check-ins or **Monthly** for an employee’s calendar, present days, and sites. Work logs and advances are entered through the manager workspace. The Super Admin uses the manager app or website to add accounts and reset their sign-in details.
 
 ## Documentation
 

@@ -1,33 +1,43 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App as NativeApp } from '@capacitor/app';
 import {
-  Activity, ArrowDownRight, ArrowLeft, ArrowRight, Camera, ChevronRight, ClipboardList, HardHat,
-  History, House, IndianRupee, LogOut, MapPin, ShieldCheck, X, Zap,
+  Activity, ArrowDownRight, ArrowLeft, ArrowRight, CalendarDays, Camera, ChevronRight, ClipboardList, ExternalLink, HardHat,
+  History, House, IndianRupee, LogOut, MapPin, Plus, Settings, ShieldCheck, Users, X, Zap,
 } from 'lucide-react';
-import { AttendanceForm, AdvanceForm, WorkForm, ErrorNote, cameraDraftKey } from './forms.jsx';
-import { employeeEdition, mode, watchSession, signIn, signOut, recordPhotoUrl } from './repository.js';
+import { AttendanceForm, AdvanceForm, SiteVisitForm, WorkForm, ErrorNote, cameraDraftKey, mapsUrl } from './forms.jsx';
+import { employeeEdition, mode, watchSession, signIn, signOut, recordKey, recordPhotoUrl } from './repository.js';
 import { useFieldRecords } from './use-field-records.js';
 import { dayKey, displayDate, displayTime, money } from './records.js';
 import { native } from './device.js';
 import './styles.css';
 
+const AccountSettings = lazy(() => import('./account-settings.jsx'));
+const AdminAccounts = lazy(() => import('./admin-accounts.jsx'));
+const MonthlyAttendance = lazy(() => import('./monthly-attendance.jsx'));
+
+function LoadingSection({ children }) {
+  return <Suspense fallback={<p className="help" role="status">Loading…</p>}>{children}</Suspense>;
+}
+
 const actions = {
   attendance: { label: 'Attendance', title: 'Mark attendance', description: 'Capture a photo with GPS and time.', Icon: Camera, color: 'attendance', form: AttendanceForm },
-  work: { label: 'Work logs', title: 'Log site work', description: 'Record labour, lineman and work by site.', Icon: HardHat, color: 'work', form: WorkForm },
-  advance: { label: 'Advances', title: 'Record advance', description: 'Log cash advances paid to labour.', Icon: IndianRupee, color: 'advance', form: AdvanceForm },
+  site_visit: { label: 'Site visits', title: 'Mark site visit', description: 'Log a site visit with photo, GPS and site name.', Icon: MapPin, color: 'site-visit', form: SiteVisitForm },
+  work: { label: 'Work logs', title: 'Log site work', description: 'Record employees, lineman and work by site.', Icon: HardHat, color: 'work', form: WorkForm },
+  advance: { label: 'Advances', title: 'Record advance', description: 'Log cash advances paid to employees.', Icon: IndianRupee, color: 'advance', form: AdvanceForm },
 };
 
-function Brand() {
+function Brand({ admin = false }) {
   return <div className="brand">
     <span className="brand-icon"><Zap size={23} strokeWidth={2.5} /></span>
-    <span><strong>VS Enterprises</strong><small>{employeeEdition ? 'Employee Attendance' : 'Field Operations'}</small></span>
+    <span><strong>VS Enterprises</strong><small>{admin ? 'Super Admin' : employeeEdition ? 'Employee Attendance' : 'Field Operations'}</small></span>
   </div>;
 }
 
-function Login({ onLogin }) {
+function Login({ onLogin, onQuickStart }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loginAs, setLoginAs] = useState(employeeEdition ? 'employee' : 'manager');
   const demo = mode === 'demo';
 
   async function handleSubmit(event) {
@@ -36,7 +46,7 @@ function Login({ onLogin }) {
     setBusy(true);
     setError('');
     try {
-      onLogin(await signIn(fields.get('username'), fields.get('password')));
+      onLogin(await signIn(fields.get('username'), fields.get('password'), loginAs));
     } catch (failure) {
       setError(failure.message || 'Sign-in failed. Try again.');
     } finally {
@@ -46,12 +56,30 @@ function Login({ onLogin }) {
 
   return <main className="login-page">
     <Brand />
+    {mode !== 'invalid' && <div className="login-card quick-checkin-card">
+      <h2>Employee check-in</h2>
+      <p className="help">No manager login required to mark attendance or site visits.</p>
+      <div className="quick-checkin-actions">
+        <button type="button" className="primary" onClick={() => onQuickStart('attendance')}>
+          <Camera size={18} /> Mark attendance
+        </button>
+        <button type="button" className="secondary" onClick={() => onQuickStart('site_visit')}>
+          <MapPin size={18} /> Mark site visit
+        </button>
+      </div>
+    </div>}
     <div className="login-card">
       <span className="feature-icon attendance"><ShieldCheck size={25} /></span>
-      <h1>{demo ? 'Field operations preview' : employeeEdition ? 'Employee sign-in' : 'Manager sign-in'}</h1>
-      <p>{demo ? 'Try attendance, site work and advances. Preview records stay on this device.'
-        : employeeEdition ? 'Use the username and password issued for your attendance.'
-        : 'Sign in to record your crew’s field activity.'}</p>
+      <h1>{demo ? 'Field operations preview' : loginAs === 'employee' ? 'Employee sign-in' : 'Manager sign-in'}</h1>
+      <p>{demo ? 'Try attendance, site visits, site work and advances. Preview records stay on this device.'
+        : loginAs === 'employee' ? 'Use the username and password issued for your attendance.'
+        : 'Sign in with your manager or Super Admin account.'}</p>
+      {!demo && !employeeEdition && mode !== 'invalid' && <div className="filters login-role-tabs" role="tablist" aria-label="Account type">
+        <button type="button" role="tab" aria-selected={loginAs === 'manager'} aria-pressed={loginAs === 'manager'}
+          onClick={() => { setLoginAs('manager'); setError(''); }}>Manager</button>
+        <button type="button" role="tab" aria-selected={loginAs === 'employee'} aria-pressed={loginAs === 'employee'}
+          onClick={() => { setLoginAs('employee'); setError(''); }}>Employee</button>
+      </div>}
       {mode === 'invalid' ? <ErrorNote>App setup is incomplete. Both Supabase configuration values are required.</ErrorNote> :
         <form onSubmit={handleSubmit}>
           {!demo && <>
@@ -68,8 +96,19 @@ function Login({ onLogin }) {
 function describe(record) {
   const { kind, payload } = record;
   if (kind === 'work') return { title: payload.sites[0].site, subtitle: payload.sites.length + (payload.sites.length === 1 ? ' site logged' : ' sites logged') };
-  if (kind === 'advance') return { title: payload.worker, subtitle: money(payload.amountPaise) + ' advance' };
-  return { title: payload.worker, subtitle: record.employee_id && !employeeEdition ? 'Employee check-in' : 'Attendance captured' };
+  if (kind === 'advance') return { title: payload.worker, subtitle: money(payload.amountPaise) + ' advance', isEmployee: true };
+  if (kind === 'site_visit') return { title: payload.worker, subtitle: 'Site visit · ' + payload.site, isEmployee: true };
+  return { title: payload.worker, subtitle: record.employee_id && !employeeEdition ? 'Employee check-in' : 'Attendance captured', isEmployee: true };
+}
+
+function attendanceSource(record) {
+  if (employeeEdition || (record.kind !== 'attendance' && record.kind !== 'site_visit') || !record.manager_name) return '';
+  return (record.employee_id ? 'Assigned to ' : 'Marked by ') + record.manager_name;
+}
+
+function recordEmployeeNames(record) {
+  if (record.kind === 'work') return record.payload.sites.flatMap((site) => site.workers || []);
+  return record.payload.worker ? [record.payload.worker] : [];
 }
 
 function RecordList({ records, onOpen }) {
@@ -80,25 +119,80 @@ function RecordList({ records, onOpen }) {
 
   return <div className="record-list">{records.map((record) => {
     const { Icon, color } = actions[record.kind];
-    const { title, subtitle } = describe(record);
-    return <button className="record-row" key={record.id} onClick={() => onOpen(record)}>
+    const { title, subtitle, isEmployee } = describe(record);
+    const source = attendanceSource(record);
+    return <button className="record-row" key={recordKey(record)} onClick={() => onOpen(record)}>
       <span className={'feature-icon small ' + color}><Icon size={18} /></span>
-      <span className="record-name"><strong>{title}</strong><small>{subtitle}{record.pendingSync && ' · Pending sync'}</small></span>
+      <span className="record-name">
+        <strong className={isEmployee ? 'employee-highlight' : undefined}>{title}</strong>
+        <small>{subtitle}{source && ' · ' + source}
+          {record.kind === 'attendance' && record.payload.site && ' · ' + record.payload.site}
+          {record.pendingSync && ' · Pending sync'}</small>
+      </span>
       <time dateTime={record.occurred_at || record.recorded_at}>{displayTime(record.occurred_at || record.recorded_at)}</time>
       <ChevronRight size={17} />
     </button>;
   })}</div>;
 }
 
-function Home({ records, counts, onChange, onOpen, pending }) {
+function PhotoThumb({ record, onOpen }) {
+  const [photo, setPhoto] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let closed = false;
+    let url;
+    recordPhotoUrl(record).then((result) => {
+      url = result;
+      if (closed && result.startsWith('blob:')) URL.revokeObjectURL(result);
+      else if (!closed) setPhoto(result);
+    }).catch(() => { if (!closed) setFailed(true); });
+    return () => {
+      closed = true;
+      if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+    };
+  }, [record]);
+
+  return <button type="button" className="photo-card" onClick={() => onOpen(record)}>
+    <div className="photo-frame">
+      {photo ? <img src={photo} alt={record.payload.worker + ' photo'} onError={() => setFailed(true)} />
+        : <span className="photo-placeholder"><Camera size={22} /><span>{failed ? 'Unavailable' : 'Loading…'}</span></span>}
+    </div>
+    <div className="photo-meta">
+      <strong className="employee-highlight">{record.payload.worker}</strong>
+      {record.payload.site && <small>{record.payload.site}</small>}
+      <time dateTime={record.occurred_at || record.recorded_at}>{displayTime(record.occurred_at || record.recorded_at)}</time>
+    </div>
+  </button>;
+}
+
+function PhotoGallerySection({ title, icon: Icon, records, emptyText, onViewAll, onOpen }) {
+  return <section className="section">
+    <div className="section-heading">
+      <h2><Icon size={19} /> {title}</h2>
+      <button className="text-button" onClick={onViewAll}>View all <ArrowRight size={16} /></button>
+    </div>
+    {records.length ? <div className="photo-grid">
+      {records.slice(0, 6).map((record) => <PhotoThumb key={recordKey(record)} record={record} onOpen={onOpen} />)}
+    </div> : <div className="empty">
+      <span className="feature-icon empty-icon"><Icon size={22} /></span>
+      <div><strong>No photos yet</strong><p>{emptyText}</p></div>
+    </div>}
+  </section>;
+}
+
+function Home({ records, counts, onChange, onOpen, onFilterEmployee, onFilterKind, pending }) {
   const today = dayKey();
   const current = records.filter((record) => dayKey(record.occurred_at || record.payload.capturedAt || record.recorded_at) === today);
   const count = (kind) => {
     const matching = current.filter((record) => record.kind === kind);
     const synced = matching.filter((record) => !record.pendingSync).length;
-    const remote = counts?.day === today ? Number(counts[kind]) : 0;
+    const remote = counts?.day === today ? Number(counts[kind] ?? 0) : 0;
     return Math.max(synced, remote) + matching.length - synced;
   };
+  const attendancePhotos = records.filter((record) => record.kind === 'attendance');
+  const siteVisitPhotos = records.filter((record) => record.kind === 'site_visit');
+  const employeeNames = [...new Set(records.flatMap(recordEmployeeNames))].slice(0, 12);
 
   return <>
     <section className="hero">
@@ -109,56 +203,117 @@ function Home({ records, counts, onChange, onOpen, pending }) {
         <p>Manage your crew’s daily field activity.</p>
         <div className="stats" aria-label="Today's activity">
           <div><strong>{pending ? '–' : count('attendance')}</strong><small>Attendance</small></div>
+          <div><strong>{pending ? '–' : count('site_visit')}</strong><small>Site visits</small></div>
           <div><strong>{pending ? '–' : count('work')}</strong><small>Work logs</small></div>
           <div><strong>{pending ? '–' : count('advance')}</strong><small>Advances</small></div>
         </div>
       </div>
     </section>
 
-    <section className="section">
-      <div className="section-heading"><h2>Quick actions</h2></div>
-      <div className="actions">
-        {Object.entries(actions).map(([key, { title, description, Icon, color }]) => <button className="action-card" key={key} onClick={() => onChange(key)}>
-          <span className={'feature-icon ' + color}><Icon size={23} /></span>
-          <span className="action-text"><strong>{title}</strong><small>{description}</small></span>
-          <ArrowDownRight className="action-arrow" size={19} />
-        </button>)}
-      </div>
-    </section>
+    <div className="dashboard-panels">
+      <section className="section">
+        <div className="section-heading"><h2>Quick actions</h2></div>
+        <div className="actions">
+          {Object.entries(actions).map(([key, { title, description, Icon, color }]) => <button className="action-card" key={key} onClick={() => onChange(key)}>
+            <span className={'feature-icon ' + color}><Icon size={23} /></span>
+            <span className="action-text"><strong>{title}</strong><small>{description}</small></span>
+            <ArrowDownRight className="action-arrow" size={19} />
+          </button>)}
+        </div>
+      </section>
 
-    <section className="section">
-      <div className="section-heading"><h2><Activity size={19} /> Recent activity</h2>
-        <button className="text-button" onClick={() => onChange('records')}>View records <ArrowRight size={16} /></button>
+      <div className="dashboard-main-column">
+        {!!employeeNames.length && <section className="section">
+          <div className="section-heading"><h2><Users size={19} /> Employees</h2></div>
+          <div className="employee-chips" aria-label="Filter by employee">
+            {employeeNames.map((name) => (
+              <button type="button" key={name} className="employee-chip" onClick={() => onFilterEmployee(name)}>
+                {name} <ChevronRight size={14} />
+              </button>
+            ))}
+          </div>
+        </section>}
+
+        <PhotoGallerySection
+          title="Attendance Photos"
+          icon={Camera}
+          records={attendancePhotos}
+          emptyText="Attendance photos will appear here."
+          onViewAll={() => onFilterKind('attendance')}
+          onOpen={onOpen}
+        />
+
+        <PhotoGallerySection
+          title="Site Visit Photos"
+          icon={MapPin}
+          records={siteVisitPhotos}
+          emptyText="Site visit photos will appear here."
+          onViewAll={() => onFilterKind('site_visit')}
+          onOpen={onOpen}
+        />
+
+        <section className="section">
+          <div className="section-heading"><h2><Activity size={19} /> Recent activity</h2>
+            <button className="text-button" onClick={() => onChange('records')}>View records <ArrowRight size={16} /></button>
+          </div>
+          {pending ? <p className="help">Loading activity…</p> : <RecordList records={records.slice(0, 4)} onOpen={onOpen} />}
+        </section>
       </div>
-      {pending ? <p className="help">Loading activity…</p> : <RecordList records={records.slice(0, 4)} onOpen={onOpen} />}
-    </section>
+    </div>
   </>;
 }
 
-function HistoryView({ historyRecords, onOpen, pending, filter, selectFilter, hasOlder, loadOlder, historyLoading, refresh, online }) {
+function HistoryView({ historyRecords, onOpen, pending, filter, selectFilter, employeeFilter, clearEmployeeFilter, hasOlder, loadOlder, historyLoading, refresh, online, isLimitedUser }) {
+  const visibleRecords = employeeFilter
+    ? historyRecords.filter((record) => recordEmployeeNames(record).some((name) => name.toLowerCase() === employeeFilter.toLowerCase()))
+    : historyRecords;
+
   return <>
     <div className="page-heading">
-      <h1>{employeeEdition ? 'My attendance' : 'Records'}</h1>
-      <p>{employeeEdition ? 'Review your saved check-ins.' : 'Review employee attendance, site work and advances.'}</p>
-      {mode === 'cloud' && <button className="text-button" type="button" disabled={!online} onClick={refresh}>Refresh records</button>}
+      <h1>{isLimitedUser ? 'My records' : 'Records'}</h1>
+      <p>{isLimitedUser ? 'Review your saved check-ins and site visits.' : 'Review team attendance, site visits, site work and advances.'}</p>
+      {mode === 'cloud' && !isLimitedUser && <button className="text-button" type="button" disabled={!online} onClick={refresh}>Refresh records</button>}
     </div>
-    {!employeeEdition && <div className="filters" aria-label="Filter records">
+    {employeeFilter && <div className="notice" role="status">
+      <span>Showing records for <strong>{employeeFilter}</strong></span>
+      <button type="button" className="text-button" onClick={clearEmployeeFilter}>Show all <X size={16} /></button>
+    </div>}
+    {!isLimitedUser && <div className="filters" aria-label="Filter records">
       {[['all', 'All'], ...Object.entries(actions).map(([key, { label }]) => [key, label])].map(([key, label]) =>
         <button key={key} aria-pressed={filter === key} onClick={() => selectFilter(key)}>{label}</button>)}
     </div>}
-    {(pending || (historyLoading && !historyRecords.length)) ? <p className="help">Loading records…</p>
-      : <RecordList records={historyRecords} onOpen={onOpen} />}
-    {hasOlder && <button className="secondary load-older" type="button" disabled={historyLoading} onClick={loadOlder}>
+    {(pending || (historyLoading && !visibleRecords.length)) ? <p className="help">Loading records…</p>
+      : <RecordList records={visibleRecords} onOpen={onOpen} />}
+    {hasOlder && !isLimitedUser && <button className="secondary load-older" type="button" disabled={historyLoading} onClick={loadOlder}>
       {historyLoading ? 'Loading records…' : 'Load older records'}
     </button>}
   </>;
 }
 
+function ClickableMap({ location }) {
+  const lat = location.latitude;
+  const lon = location.longitude;
+  const delta = 0.003;
+  const bbox = `${(lon - delta).toFixed(5)},${(lat - delta).toFixed(5)},${(lon + delta).toFixed(5)},${(lat + delta).toFixed(5)}`;
+  const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(5)},${lon.toFixed(5)}`;
+
+  return <a className="map-card" href={mapsUrl(location)} target="_blank" rel="noopener noreferrer" aria-label="Open location in Google Maps">
+    <div className="map-preview">
+      <iframe title="Captured location map" src={osmEmbed} loading="lazy" tabIndex={-1} />
+    </div>
+    <div className="map-footer">
+      <span className="coordinate"><MapPin size={18} /> {lat.toFixed(5)}, {lon.toFixed(5)} · ±{Math.round(location.accuracy)} m</span>
+      <span className="map-cta">Open map <ExternalLink size={15} /></span>
+    </div>
+  </a>;
+}
+
 function Details({ record }) {
   const [photo, setPhoto] = useState('');
   const [error, setError] = useState('');
+  const hasPhoto = record.kind === 'attendance' || record.kind === 'site_visit';
   useEffect(() => {
-    if (record.kind !== 'attendance') return;
+    if (!hasPhoto) return;
     let closed = false;
     let url;
     recordPhotoUrl(record).then((result) => {
@@ -170,33 +325,42 @@ function Details({ record }) {
       closed = true;
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
     };
-  }, [record]);
+  }, [record, hasPhoto]);
 
   const { payload, kind } = record;
   return <div className="form-card details">
     <h1>{describe(record).title}</h1>
     <p className="help">Recorded {displayTime(record.occurred_at || record.recorded_at)}{record.pendingSync && ' · Pending sync'}</p>
-    {kind === 'attendance' && <>
+    {hasPhoto && <>
+      {attendanceSource(record) && <p className="help">{attendanceSource(record)}</p>}
+      {payload.site && <p className="coordinate"><MapPin size={18} /> {payload.site}</p>}
+      {payload.notes && <dl><dt>Visit notes</dt><dd>{payload.notes}</dd></dl>}
       <ErrorNote>{error}</ErrorNote>
       {!photo && !error && <p className="help">Loading photo…</p>}
-      {photo && <img className="evidence" src={photo} alt={'Attendance photo of ' + payload.worker} onError={() => setError('Photo unavailable. Reopen the record to retry.')} />}
+      {photo && <img className="evidence" src={photo} alt={(kind === 'site_visit' ? 'Site visit' : 'Attendance') + ' photo of ' + payload.worker} onError={() => setError('Photo unavailable. Reopen the record to retry.')} />}
       <p>Photo captured {displayTime(payload.capturedAt)}</p>
-      <p className="coordinate"><MapPin size={18} /> {payload.location.latitude.toFixed(5)}, {payload.location.longitude.toFixed(5)} · ±{Math.round(payload.location.accuracy)} m</p>
+      <ClickableMap location={payload.location} />
     </>}
     {kind === 'work' && payload.sites.map((site, index) => <section className="site-fields" key={index}>
       <h2>{site.site}</h2>
-      <dl><dt>Labour names</dt><dd>{site.workers.join(', ')}</dd><dt>Lineman</dt><dd>{site.lineman}</dd><dt>Work</dt><dd>{site.work}</dd><dt>Description</dt><dd>{site.description}</dd></dl>
+      <dl><dt>Employee names</dt><dd>{site.workers.join(', ')}</dd><dt>Lineman</dt><dd>{site.lineman}</dd><dt>Work</dt><dd>{site.work}</dd>{site.description && <><dt>Description</dt><dd>{site.description}</dd></>}</dl>
     </section>)}
     {kind === 'advance' && <dl><dt>Amount paid</dt><dd>{money(payload.amountPaise)}</dd>{payload.notes && <><dt>Notes</dt><dd>{payload.notes}</dd></>}</dl>}
   </div>;
 }
 
-function Workspace({ user, onLogout }) {
-  const [page, setPage] = useState(employeeEdition ? 'attendance' : 'home');
+function Workspace({ user, initialPage, onLogout }) {
+  const isLimitedUser = Boolean(employeeEdition || user.isEmployee || user.isPublic);
+  const homePage = isLimitedUser ? (initialPage || 'attendance') : 'home';
+  const [page, setPage] = useState(homePage);
   const [selected, setSelected] = useState(null);
   const [origin, setOrigin] = useState('records');
   const [restored, setRestored] = useState(null);
   const [notice, setNotice] = useState('');
+  const [employeeFilter, setEmployeeFilter] = useState('');
+  const [reportMonth, setReportMonth] = useState(() => dayKey().slice(0, 7));
+  const [reportEmployee, setReportEmployee] = useState(null);
+  const [reportDay, setReportDay] = useState('');
   const action = actions[page];
   const field = useFieldRecords(user);
 
@@ -207,8 +371,8 @@ function Workspace({ user, onLogout }) {
       const draft = JSON.parse(localStorage.getItem(cameraDraftKey) || 'null');
       localStorage.removeItem(cameraDraftKey);
       if (draft?.owner !== user.id) return;
-      setRestored({ worker: draft.worker, data: result.success ? result.data : null });
-      setPage('attendance');
+      setRestored({ worker: draft.worker, site: draft.site, data: result.success ? result.data : null });
+      setPage(draft.kind || 'attendance');
     });
     return () => { listener.then((handle) => handle.remove()); };
   }, [user.id]);
@@ -226,6 +390,18 @@ function Workspace({ user, onLogout }) {
     navigate('details');
   }
 
+  function openEmployeeRecords(name) {
+    setEmployeeFilter(name);
+    field.selectFilter('all');
+    navigate('records');
+  }
+
+  function openKindRecords(kind) {
+    setEmployeeFilter('');
+    field.selectFilter(kind);
+    navigate('records');
+  }
+
   async function handleSave(record) {
     await field.save(record);
     navigate('records');
@@ -233,6 +409,10 @@ function Workspace({ user, onLogout }) {
   }
 
   async function handleLogout() {
+    if (user.isPublic) {
+      onLogout();
+      return;
+    }
     try {
       await signOut();
       onLogout();
@@ -241,10 +421,31 @@ function Workspace({ user, onLogout }) {
     }
   }
 
-  return <div className="workspace">
+  return <div className={'workspace ' + (isLimitedUser ? 'employee-workspace' : 'manager-workspace')}>
     <header className="topbar"><div className="top-inner">
       <Brand />
-      <div className="profile"><span>{user.name}</span><button type="button" className="logout" aria-label="Sign out" title="Sign out" onClick={handleLogout}><LogOut size={19} /></button></div>
+      <nav className="bottom-nav" aria-label="Main navigation">
+        {isLimitedUser ? <>
+          <button aria-current={page === 'attendance' ? 'page' : undefined} onClick={() => navigate('attendance')}>
+            <Camera size={20} /> Check in
+          </button>
+          <button aria-current={page === 'site_visit' ? 'page' : undefined} onClick={() => navigate('site_visit')}>
+            <MapPin size={20} /> Site visit
+          </button>
+        </> : <button aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}>
+          <House size={20} /> Dashboard
+        </button>}
+        <button aria-current={page === 'records' || (page === 'details' && origin === 'records') ? 'page' : undefined} onClick={() => navigate('records')}>
+          <History size={20} /> {isLimitedUser ? 'My records' : 'Records'}
+        </button>
+        {!isLimitedUser && <button aria-current={page === 'monthly' || (page === 'details' && origin === 'monthly') ? 'page' : undefined}
+          onClick={() => navigate('monthly')}><CalendarDays size={20} /> Monthly</button>}
+      </nav>
+      <div className="profile">
+        <span>{user.name}</span>
+        {mode === 'cloud' && !user.isPublic && <button type="button" className="logout" aria-label="Account settings" title="Account settings" onClick={() => navigate('account')}><Settings size={19} /></button>}
+        <button type="button" className="logout" aria-label={user.isPublic ? 'Back to sign-in' : 'Sign out'} title={user.isPublic ? 'Back to sign-in' : 'Sign out'} onClick={handleLogout}><LogOut size={19} /></button>
+      </div>
     </div></header>
     <main className="dashboard">
       {mode === 'demo' && <p className="demo-label"><span /> Preview mode · records saved on this device</p>}
@@ -256,34 +457,81 @@ function Workspace({ user, onLogout }) {
       </div>}
       {notice && <div className="notice" role="status">{notice}<button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><X size={17} /></button></div>}
       {field.loadError && (page === 'home' || page === 'records') && <div className="notice"><ErrorNote>{field.loadError}</ErrorNote><button className="text-button" onClick={field.refresh}>Retry</button></div>}
-      {page === 'home' && <Home records={field.recent} counts={field.counts} pending={field.initialLoading} onChange={navigate} onOpen={openRecord} />}
-      {page === 'records' && <HistoryView {...field} pending={field.initialLoading} onOpen={openRecord} />}
+      {page === 'home' && <Home records={field.recent} counts={field.counts} pending={field.initialLoading} onChange={navigate} onOpen={openRecord} onFilterEmployee={openEmployeeRecords} onFilterKind={openKindRecords} />}
+      {page === 'records' && <>
+        {isLimitedUser && <div className="quick-checkin-actions" style={{ marginBottom: 14 }}>
+          <button type="button" className="secondary" onClick={() => navigate('site_visit')}><Plus size={17} /> Mark another site visit</button>
+        </div>}
+        <HistoryView {...field} pending={field.initialLoading} onOpen={openRecord} employeeFilter={employeeFilter} clearEmployeeFilter={() => setEmployeeFilter('')} isLimitedUser={isLimitedUser} />
+      </>}
+      {page === 'monthly' && <LoadingSection><MonthlyAttendance month={reportMonth} selected={reportEmployee} selectedDay={reportDay}
+        onMonth={(month) => { setReportMonth(month); setReportDay(''); }}
+        onSelect={(employee) => { setReportEmployee(employee); setReportDay(''); }}
+        onSelectDay={setReportDay} onOpen={openRecord} /></LoadingSection>}
       {action && <>
-        {!employeeEdition && <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>}
-        <div className="page-heading"><h1>{action.title}</h1><p>{action.description}</p></div>
+        {!isLimitedUser && <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>}
+        <div className="page-heading"><h1>{action.title}</h1><p>{isLimitedUser
+          ? (page === 'site_visit' ? 'Enter the site name, take a photo, and save each site visit.' : 'Enter your name and site, take a photo, and save your check-in.')
+          : action.description}</p></div>
         <action.form user={user} onSave={handleSave} restored={restored} />
       </>}
       {page === 'details' && <>
         <button className="back" onClick={() => navigate(origin)}><ArrowLeft size={18} /> Back</button>
         <Details record={selected} />
       </>}
+      {page === 'account' && <>
+        <button className="back" onClick={() => navigate(homePage)}><ArrowLeft size={18} /> Back</button>
+        <div className="page-heading"><h1>Account settings</h1><p>Update the username and password you use to sign in.</p></div>
+        <LoadingSection><AccountSettings user={user} /></LoadingSection>
+      </>}
     </main>
-    <nav className="bottom-nav" aria-label="Main navigation">
-      {employeeEdition
-        ? <button aria-current={page === 'attendance' ? 'page' : undefined} onClick={() => navigate('attendance')}><Camera size={20} /> Check in</button>
-        : <button aria-current={page === 'home' ? 'page' : undefined} onClick={() => navigate('home')}><House size={20} /> Dashboard</button>}
-      <button aria-current={page === 'records' || page === 'details' ? 'page' : undefined} onClick={() => navigate('records')}>
-        <History size={20} /> {employeeEdition ? 'My attendance' : 'Records'}
-      </button>
-    </nav>
+  </div>;
+}
+
+function AdminWorkspace({ user, onLogout }) {
+  const [settings, setSettings] = useState(false);
+  const [error, setError] = useState('');
+
+  async function logout() {
+    try {
+      await signOut();
+      onLogout();
+    } catch {
+      setError('Sign-out failed. Please try again.');
+    }
+  }
+
+  return <div className="workspace admin-workspace">
+    <header className="topbar"><div className="top-inner">
+      <Brand admin />
+      <nav className="bottom-nav" aria-label="Admin navigation">
+        <button aria-current={!settings ? 'page' : undefined} onClick={() => setSettings(false)}><ShieldCheck size={20} /> Accounts</button>
+        <button aria-current={settings ? 'page' : undefined} onClick={() => setSettings(true)}><Settings size={20} /> My sign-in</button>
+      </nav>
+      <div className="profile"><span>{user.name}</span>
+        <button type="button" className="logout" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={19} /></button>
+      </div>
+    </div></header>
+    <main className="dashboard">
+      <ErrorNote>{error}</ErrorNote>
+      {settings ? <>
+        <div className="page-heading"><h1>Account settings</h1><p>Update the username and password you use to sign in.</p></div>
+        <LoadingSection><AccountSettings user={user} /></LoadingSection>
+      </> : <LoadingSection><AdminAccounts user={user} /></LoadingSection>}
+    </main>
   </div>;
 }
 
 function App() {
   const [user, setUser] = useState(undefined);
+  const [quickPage, setQuickPage] = useState(null);
   useEffect(() => watchSession(setUser), []);
   if (user === undefined) return <main className="login-page"><Brand /><p role="status">Opening workspace…</p></main>;
-  return user ? <Workspace key={user.id} user={user} onLogout={() => setUser(null)} /> : <Login onLogin={setUser} />;
+  if (!user && !quickPage) return <Login onLogin={setUser} onQuickStart={(page) => setQuickPage(page)} />;
+  const activeUser = user || { id: 'public', name: 'Self check-in', isPublic: true };
+  const SignedInWorkspace = activeUser.isAdmin ? AdminWorkspace : Workspace;
+  return <SignedInWorkspace key={activeUser.id + (quickPage || '')} user={activeUser} initialPage={quickPage}
+    onLogout={() => { setUser(null); setQuickPage(null); }} />;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

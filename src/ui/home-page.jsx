@@ -1,12 +1,18 @@
 import React from 'react';
 import {
-  ArrowDownRight, Camera, ClipboardList, Database, HardHat, MapPin, Package, UserCheck,
+  ArrowDownRight, Camera, ClipboardList, Database, HardHat, MapPin, Navigation, Package, UserCheck, UserPlus,
 } from 'lucide-react';
 
 export function HomeOverview({ user, profile, onNavigate }) {
   const isAdmin = Boolean(user?.isAdmin || profile?.role === 'admin');
+  const isEmployee = Boolean(user?.managerId || user?.isEmployee || profile?.role === 'employee');
   const cards = [
-    { key: 'attendance', title: 'Attendance', description: 'Mark check-in / check-out with selfie & GPS.', Icon: Camera, color: 'attendance' },
+    ...(isEmployee ? [
+      { key: 'attendance', title: 'Attendance', description: 'Mark check-in / check-out with selfie & GPS.', Icon: Camera, color: 'attendance' },
+    ] : [
+      { key: 'live_locations', title: 'Live Locations', description: 'Track logged-in employees & request current GPS.', Icon: Navigation, color: 'attendance' },
+      { key: 'add_employee', title: 'Add Employee', description: 'Create employee login with mobile number.', Icon: UserPlus, color: 'site-visit' },
+    ]),
     { key: 'work', title: 'Work upload', description: 'Upload site work details and progress.', Icon: HardHat, color: 'work' },
     { key: 'records', title: 'Work view', description: 'View saved attendance, work logs, and surveys.', Icon: ClipboardList, color: 'advance' },
     { key: 'site_visit', title: 'Site survey', description: 'Log site survey visits with photo & GPS.', Icon: MapPin, color: 'site-visit' },

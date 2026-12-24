@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App as NativeApp } from '@capacitor/app';
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, CalendarDays, Camera, ChevronRight, ClipboardList, ExternalLink, HardHat,
-  History, House, IndianRupee, LogOut, MapPin, Plus, Settings, ShieldCheck, Users, X, Zap,
+  History, House, IndianRupee, LogOut, MapPin, Navigation, Plus, Settings, ShieldCheck, UserPlus, Users, X, Zap,
 } from 'lucide-react';
 import { AttendanceForm, AdvanceForm, SiteVisitForm, WorkForm, ErrorNote, cameraDraftKey, mapsUrl } from './forms.jsx';
 import { employeeEdition, mode, watchSession, signOut, recordKey, recordPhotoUrl } from './repository.js';
@@ -14,11 +14,13 @@ import { ProfileManager } from './ui/profile-manager.jsx';
 import { SmartAttendance } from './ui/smart-attendance.jsx';
 import { InventoryPage } from './ui/inventory-page.jsx';
 import { DataAccessHub } from './ui/data-access.jsx';
+import { AddEmployeeCard, LiveLocationsPanel } from './ui/live-locations.jsx';
 import { isMissingTodayLogin } from './domain/attendance.js';
 import { fetchShiftSettings } from './repositories/attendance-repository.js';
+import { checkLocationRequested, upsertLiveLocation } from './repositories/location-repository.js';
 import { useFieldRecords } from './use-field-records.js';
 import { dayKey, displayDate, displayTime, money } from './records.js';
-import { native } from './device.js';
+import { captureLocation, native, watchLocation } from './device.js';
 import './styles.css';
 
 const AccountSettings = lazy(() => import('./account-settings.jsx'));
@@ -227,7 +229,9 @@ function Home({ user, profile, records, counts, onChange, onOpen, onFilterEmploy
       <section className="section">
         <div className="section-heading"><h2>Quick actions</h2></div>
         <div className="actions">
-          {Object.entries(actions).map(([key, { title, description, Icon, color }]) => <button className="action-card" key={key} onClick={() => onChange(key)}>
+          {Object.entries(actions)
+            .filter(([key]) => Boolean(user?.managerId || user?.isEmployee) || key !== 'attendance')
+            .map(([key, { title, description, Icon, color }]) => <button className="action-card" key={key} onClick={() => onChange(key)}>
             <span className={'feature-icon ' + color}><Icon size={23} /></span>
             <span className="action-text"><strong>{title}</strong><small>{description}</small></span>
             <ArrowDownRight className="action-arrow" size={19} />
@@ -389,6 +393,43 @@ function Workspace({ user, profile, initialPage, onLogout }) {
     }).catch(() => {});
   }, [field.initialLoading, field.recent.length, user.isAdmin]);
 
+  // Live GPS tracking for employees while logged in (from Attendance Log In until Log Out)
+  useEffect(() => {
+    if (!isLimitedUser) return;
+    const today = dayKey();
+    const todayAttendance = field.recent.filter(
+      (r) => r.kind === 'attendance' && dayKey(r.occurred_at || r.payload?.capturedAt || r.recorded_at) === today,
+    );
+    const latest = todayAttendance[0];
+    const isActivelyLoggedIn = Boolean(latest && latest.payload?.punchType !== 'out');
+    if (!isActivelyLoggedIn) return;
+
+    let lastSent = 0;
+    const stopWatch = watchLocation((coords) => {
+      const now = Date.now();
+      if (now - lastSent < 15000) return;
+      lastSent = now;
+      upsertLiveLocation(user, coords, true, false).catch(() => {});
+    });
+
+    const pingPoll = setInterval(async () => {
+      try {
+        const requested = await checkLocationRequested(user);
+        if (requested) {
+          const fresh = await captureLocation();
+          await upsertLiveLocation(user, fresh, true, false);
+        }
+      } catch {
+        // Ignore transient GPS/network errors
+      }
+    }, 10000);
+
+    return () => {
+      stopWatch();
+      clearInterval(pingPoll);
+    };
+  }, [isLimitedUser, field.recent, user]);
+
   useEffect(() => {
     if (!native) return;
     const listener = NativeApp.addListener('appRestoredResult', (result) => {
@@ -481,7 +522,7 @@ function Workspace({ user, profile, initialPage, onLogout }) {
         {field.online && !field.syncing && <button className="text-button" onClick={() => field.syncNow()}>Sync now</button>}
       </div>}
       {notice && <div className="notice" role="status">{notice}<button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><X size={17} /></button></div>}
-      {missingLoginAlert && page !== 'attendance' && (
+      {missingLoginAlert && isLimitedUser && page !== 'attendance' && (
         <div className="notice" role="alert">
           <span>Reminder: You have not logged in for today’s attendance.</span>
           <button type="button" className="text-button" onClick={() => navigate('attendance')}>Mark now</button>
@@ -499,10 +540,19 @@ function Workspace({ user, profile, initialPage, onLogout }) {
         onMonth={(month) => { setReportMonth(month); setReportDay(''); }}
         onSelect={(employee) => { setReportEmployee(employee); setReportDay(''); }}
         onSelectDay={setReportDay} onOpen={openRecord} /></LoadingSection>}
-      {page === 'attendance' && <>
-        {!isLimitedUser && <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>}
+      {page === 'attendance' && isLimitedUser && <>
         <div className="page-heading"><h1>Smart Attendance</h1><p>Camera starts automatically with live GPS stamp. Tap Log In or Log Out to save.</p></div>
         <SmartAttendance user={user} records={field.recent} onSave={async (rec) => { await field.save(rec); setNotice('Attendance saved.'); }} onOpenRecord={openRecord} />
+      </>}
+      {page === 'live_locations' && !isLimitedUser && <>
+        <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>
+        <div className="page-heading"><h1>Live Employee Locations</h1><p>View live GPS of logged-in employees and request current location anytime.</p></div>
+        <LiveLocationsPanel />
+      </>}
+      {page === 'add_employee' && !isLimitedUser && <>
+        <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>
+        <div className="page-heading"><h1>Add Employee</h1><p>Create an employee login using their mobile number and starter password.</p></div>
+        <AddEmployeeCard />
       </>}
       {page !== 'attendance' && action && <>
         {!isLimitedUser && <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>}
@@ -552,7 +602,9 @@ function AdminWorkspace({ user, onLogout }) {
       <Brand admin />
       <nav className="bottom-nav" aria-label="Admin navigation">
         <button aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => setTab('accounts')}><ShieldCheck size={20} /> Accounts</button>
-        <button aria-current={tab === 'profiles' ? 'page' : undefined} onClick={() => setTab('profiles')}><Users size={20} /> Profiles & Resets</button>
+        <button aria-current={tab === 'live' ? 'page' : undefined} onClick={() => setTab('live')}><Navigation size={20} /> Live GPS</button>
+        <button aria-current={tab === 'add_emp' ? 'page' : undefined} onClick={() => setTab('add_emp')}><UserPlus size={20} /> Add Employee</button>
+        <button aria-current={tab === 'profiles' ? 'page' : undefined} onClick={() => setTab('profiles')}><Users size={20} /> Data Access</button>
         <button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => setTab('settings')}><Settings size={20} /> My sign-in</button>
       </nav>
       <div className="profile"><span>{user.name}</span>
@@ -564,6 +616,12 @@ function AdminWorkspace({ user, onLogout }) {
       {tab === 'settings' ? <>
         <div className="page-heading"><h1>Account settings</h1><p>Update the mobile number/username and password you use to sign in.</p></div>
         <LoadingSection><AccountSettings user={user} /></LoadingSection>
+      </> : tab === 'live' ? <>
+        <div className="page-heading"><h1>Live Employee Locations</h1><p>View live GPS of logged-in employees and request current location anytime.</p></div>
+        <LiveLocationsPanel />
+      </> : tab === 'add_emp' ? <>
+        <div className="page-heading"><h1>Add Employee</h1><p>Super Manager quick employee creation.</p></div>
+        <AddEmployeeCard />
       </> : tab === 'profiles' ? <>
         <div className="page-heading"><h1>Data Access</h1><p>Manage employee profiles, 3 auth photos, Gov IDs, attendance, salary &amp; backups.</p></div>
         <DataAccessHub user={user} />

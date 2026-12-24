@@ -45,3 +45,34 @@ export async function captureLocation() {
     clearTimeout(timer);
   }
 }
+
+export function watchLocation(onUpdate, onError) {
+  let watchId = null;
+  let cancelled = false;
+  Geolocation.watchPosition(
+    { enableHighAccuracy: true, timeout: 16000, maximumAge: 5000 },
+    (position, err) => {
+      if (cancelled) return;
+      if (err) {
+        onError?.(err);
+        return;
+      }
+      if (position?.coords) {
+        onUpdate({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          measuredAt: new Date(position.timestamp).toISOString(),
+        });
+      }
+    },
+  ).then((id) => {
+    if (cancelled && id) Geolocation.clearWatch({ id }).catch(() => {});
+    else watchId = id;
+  }).catch((err) => onError?.(err));
+
+  return () => {
+    cancelled = true;
+    if (watchId) Geolocation.clearWatch({ id: watchId }).catch(() => {});
+  };
+}

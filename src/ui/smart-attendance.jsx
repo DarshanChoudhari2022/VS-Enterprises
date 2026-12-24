@@ -11,6 +11,7 @@ import { downloadTablePdf } from '../domain/pdf.js';
 import {
   fetchChangeRequests, fetchGeofences, fetchShiftSettings, submitChangeRequest,
 } from '../repositories/attendance-repository.js';
+import { stopLiveLocation, upsertLiveLocation } from '../repositories/location-repository.js';
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -142,7 +143,12 @@ export function SmartAttendance({ user, records, onSave, onOpenRecord }) {
         photo: stampedPhoto,
         payload,
       });
-      setStatus(`${punchType === 'in' ? 'Log In' : 'Log Out'} saved with GPS-stamped selfie.`);
+      if (punchType === 'in') {
+        await upsertLiveLocation(user, location, true, true).catch(() => {});
+      } else {
+        await stopLiveLocation(user, location).catch(() => {});
+      }
+      setStatus(`${punchType === 'in' ? 'Log In' : 'Log Out'} saved with GPS-stamped selfie.${punchType === 'in' ? ' Live location tracking started.' : ' Live location tracking stopped.'}`);
     } catch (err) {
       setError(err.message || 'Could not save attendance.');
     } finally {

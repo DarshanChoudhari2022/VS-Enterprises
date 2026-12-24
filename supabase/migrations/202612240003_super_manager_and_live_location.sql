@@ -18,11 +18,13 @@ alter table public.employee_live_locations enable row level security;
 revoke all on public.employee_live_locations from anon, authenticated;
 grant select, insert, update on public.employee_live_locations to authenticated;
 
+drop policy if exists "Employees manage own live location" on public.employee_live_locations;
 create policy "Employees manage own live location" on public.employee_live_locations
   for all to authenticated
   using (employee_id = (select auth.uid()))
   with check (employee_id = (select auth.uid()));
 
+drop policy if exists "Managers and admins read live locations" on public.employee_live_locations;
 create policy "Managers and admins read live locations" on public.employee_live_locations
   for select to authenticated
   using (
@@ -30,6 +32,7 @@ create policy "Managers and admins read live locations" on public.employee_live_
     or (select auth.jwt())->'app_metadata'->'vs_admin' = 'true'::jsonb
   );
 
+drop policy if exists "Managers and admins request live location" on public.employee_live_locations;
 create policy "Managers and admins request live location" on public.employee_live_locations
   for update to authenticated
   using (

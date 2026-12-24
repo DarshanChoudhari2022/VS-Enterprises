@@ -3,9 +3,9 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/vs_launcher"
+        android:icon="${launcherIcon}"
         android:label="${launcherLabel}"
-        android:roundIcon="@drawable/vs_launcher"
+        android:roundIcon="${launcherIcon}"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 

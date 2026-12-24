@@ -7,7 +7,7 @@ const loginKind = employeeEdition ? 'employee' : 'manager';
 const url = demoBuild ? undefined : import.meta.env.VITE_SUPABASE_URL;
 const key = demoBuild ? undefined : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const mode = url && key ? 'cloud' : url || key || employeeEdition ? 'invalid' : 'demo';
-const supabase = mode === 'cloud'
+export const supabase = mode === 'cloud'
   ? createClient(url, key, { auth: { detectSessionInUrl: false }, global: { fetch: boundedFetch } })
   : null;
 const demoStore = createStore('vs-enterprises', 'demo-field-records');
@@ -113,7 +113,7 @@ export async function readAccountUsername() {
   return data;
 }
 
-async function withConfirmedPassword(user, password, change) {
+export async function withConfirmedPassword(user, password, change) {
   const client = createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false, storageKey: 'vs-confirm-' + crypto.randomUUID() },
     global: { fetch: boundedFetch },
@@ -140,7 +140,18 @@ export function changePassword(user, currentPassword, newPassword) {
   return withConfirmedPassword(user, currentPassword, async (client) => {
     const { error } = await client.auth.updateUser({ current_password: currentPassword, password: newPassword });
     if (error) throw error;
+    await client.rpc('mark_password_changed').catch(() => {});
   });
+}
+
+export async function requestPasswordReset(mobileNo, reason) {
+  if (!supabase) return 'demo-reset-' + crypto.randomUUID();
+  const { data, error } = await supabase.rpc('request_password_reset', {
+    target_mobile: mobileNo,
+    reset_reason: reason || '',
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function listAccounts(search) {

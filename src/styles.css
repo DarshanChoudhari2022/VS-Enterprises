@@ -27,6 +27,8 @@ small { font-size: .82rem; }
 .top-inner { max-width: 1010px; margin: auto; padding: 11px clamp(16px, 4vw, 32px); display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .brand { display: inline-flex; align-items: center; gap: 11px; }
 .brand-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #fff2e7; flex-shrink: 0; }
+.brand-icon.employee { background: #1f5349; color: #eaf7f3; }
+.brand-icon.admin { background: #2d3a4b; color: #eef3f9; }
 .brand strong, .brand small { display: block; }
 .brand strong { font-size: 1rem; letter-spacing: -.025em; }
 .brand small { margin-top: 2px; color: var(--muted); font-size: .75rem; }
@@ -192,6 +194,24 @@ fieldset { display: grid; gap: 15px; border: 0; margin: 0; padding: 0; min-width
   .stats div:nth-child(3) { border-left: 0; border-top: 1px solid #eab69b; }
   .stats div:nth-child(4) { border-top: 1px solid #eab69b; }
 }
+.profile-summary-card { margin-top: 18px; max-width: none; }
+.profile-summary-head { display: flex; align-items: center; gap: 14px; }
+.feature-icon.employee { color: #eaf7f3; background: #1f5349; }
+.feature-icon.admin { color: #eef3f9; background: #2d3a4b; }
+.home-actions-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.v2-admin-panels { display: grid; gap: 18px; }
+.two-col-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.employee-chip.active { background: var(--accent); color: #fff; border-color: var(--accent-dark); }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 6px; }
+.media-slot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fffaf3; text-align: center; padding-bottom: 6px; }
+.media-slot img { width: 100%; height: 90px; object-fit: cover; display: block; margin-bottom: 4px; }
+.stamped-camera { position: relative; border-radius: 12px; overflow: hidden; background: #231410; }
+.gps-camera-overlay { position: absolute; inset: auto 0 0; padding: 8px 12px; background: rgba(20, 12, 10, .74); color: #fff9f0; font-size: .78rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.gps-camera-overlay span { display: inline-flex; align-items: center; gap: 4px; }
+.punch-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+.fence-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; font-weight: 650; width: fit-content; }
+.fence-badge.inside { background: #dbeee1; color: #24583b; }
+.fence-badge.outside { background: #fae4d3; color: #8c2c22; }
 @media (max-width: 620px) {
   .actions { grid-template-columns: 1fr; gap: 8px; }
   .action-card { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 11px; }

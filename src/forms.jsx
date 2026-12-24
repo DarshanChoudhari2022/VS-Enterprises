@@ -59,7 +59,7 @@ function SaveButton({ attempted, busy, disabled, error, label }) {
   </div>;
 }
 
-function WebCamera({ onPhoto, onCancel }) {
+export function WebCamera({ onPhoto, onCancel }) {
   const video = useRef(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');

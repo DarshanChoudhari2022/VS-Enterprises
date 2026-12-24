@@ -6,7 +6,16 @@ import {
   History, House, IndianRupee, LogOut, MapPin, Plus, Settings, ShieldCheck, Users, X, Zap,
 } from 'lucide-react';
 import { AttendanceForm, AdvanceForm, SiteVisitForm, WorkForm, ErrorNote, cameraDraftKey, mapsUrl } from './forms.jsx';
-import { employeeEdition, mode, watchSession, signIn, signOut, recordKey, recordPhotoUrl } from './repository.js';
+import { employeeEdition, mode, watchSession, signOut, recordKey, recordPhotoUrl } from './repository.js';
+import { fetchMyProfile } from './repositories/profile-repository.js';
+import { ForcePasswordChange, LoginPage } from './ui/login-page.jsx';
+import { HomeOverview } from './ui/home-page.jsx';
+import { ProfileManager } from './ui/profile-manager.jsx';
+import { SmartAttendance } from './ui/smart-attendance.jsx';
+import { InventoryPage } from './ui/inventory-page.jsx';
+import { DataAccessHub } from './ui/data-access.jsx';
+import { isMissingTodayLogin } from './domain/attendance.js';
+import { fetchShiftSettings } from './repositories/attendance-repository.js';
 import { useFieldRecords } from './use-field-records.js';
 import { dayKey, displayDate, displayTime, money } from './records.js';
 import { native } from './device.js';
@@ -27,10 +36,12 @@ const actions = {
   advance: { label: 'Advances', title: 'Record advance', description: 'Log cash advances paid to employees.', Icon: IndianRupee, color: 'advance', form: AdvanceForm },
 };
 
-function Brand({ admin = false }) {
+function Brand({ admin = false, employee = employeeEdition }) {
+  const Icon = admin ? ShieldCheck : employee ? HardHat : Zap;
+  const variant = admin ? 'admin' : employee ? 'employee' : '';
   return <div className="brand">
-    <span className="brand-icon"><Zap size={23} strokeWidth={2.5} /></span>
-    <span><strong>VS Enterprises</strong><small>{admin ? 'Super Admin' : employeeEdition ? 'Employee Attendance' : 'Field Operations'}</small></span>
+    <span className={'brand-icon ' + variant}><Icon size={23} strokeWidth={2.4} /></span>
+    <span><strong>VS Enterprises</strong><small>{admin ? 'Super Admin' : employee ? 'Employee Attendance' : 'Field Operations'}</small></span>
   </div>;
 }
 
@@ -181,7 +192,7 @@ function PhotoGallerySection({ title, icon: Icon, records, emptyText, onViewAll,
   </section>;
 }
 
-function Home({ records, counts, onChange, onOpen, onFilterEmployee, onFilterKind, pending }) {
+function Home({ user, profile, records, counts, onChange, onOpen, onFilterEmployee, onFilterKind, pending }) {
   const today = dayKey();
   const current = records.filter((record) => dayKey(record.occurred_at || record.payload.capturedAt || record.recorded_at) === today);
   const count = (kind) => {
@@ -209,6 +220,8 @@ function Home({ records, counts, onChange, onOpen, onFilterEmployee, onFilterKin
         </div>
       </div>
     </section>
+
+    <HomeOverview user={user} profile={profile} onNavigate={onChange} />
 
     <div className="dashboard-panels">
       <section className="section">
@@ -349,7 +362,7 @@ function Details({ record }) {
   </div>;
 }
 
-function Workspace({ user, initialPage, onLogout }) {
+function Workspace({ user, profile, initialPage, onLogout }) {
   const isLimitedUser = Boolean(employeeEdition || user.isEmployee || user.isPublic);
   const homePage = isLimitedUser ? (initialPage || 'attendance') : 'home';
   const [page, setPage] = useState(homePage);
@@ -361,8 +374,20 @@ function Workspace({ user, initialPage, onLogout }) {
   const [reportMonth, setReportMonth] = useState(() => dayKey().slice(0, 7));
   const [reportEmployee, setReportEmployee] = useState(null);
   const [reportDay, setReportDay] = useState('');
+  const [missingLoginAlert, setMissingLoginAlert] = useState(false);
   const action = actions[page];
   const field = useFieldRecords(user);
+
+  useEffect(() => {
+    if (field.initialLoading || user.isAdmin) return;
+    fetchShiftSettings().then((shift) => {
+      const missing = isMissingTodayLogin(field.recent, shift);
+      setMissingLoginAlert(missing);
+      if (missing && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('VS Enterprises Attendance', { body: 'You have not marked your attendance login today.' });
+      }
+    }).catch(() => {});
+  }, [field.initialLoading, field.recent.length, user.isAdmin]);
 
   useEffect(() => {
     if (!native) return;
@@ -423,7 +448,7 @@ function Workspace({ user, initialPage, onLogout }) {
 
   return <div className={'workspace ' + (isLimitedUser ? 'employee-workspace' : 'manager-workspace')}>
     <header className="topbar"><div className="top-inner">
-      <Brand />
+      <Brand employee={isLimitedUser} />
       <nav className="bottom-nav" aria-label="Main navigation">
         {isLimitedUser ? <>
           <button aria-current={page === 'attendance' ? 'page' : undefined} onClick={() => navigate('attendance')}>
@@ -456,8 +481,14 @@ function Workspace({ user, initialPage, onLogout }) {
         {field.online && !field.syncing && <button className="text-button" onClick={() => field.syncNow()}>Sync now</button>}
       </div>}
       {notice && <div className="notice" role="status">{notice}<button type="button" aria-label="Dismiss message" onClick={() => setNotice('')}><X size={17} /></button></div>}
+      {missingLoginAlert && page !== 'attendance' && (
+        <div className="notice" role="alert">
+          <span>Reminder: You have not logged in for today’s attendance.</span>
+          <button type="button" className="text-button" onClick={() => navigate('attendance')}>Mark now</button>
+        </div>
+      )}
       {field.loadError && (page === 'home' || page === 'records') && <div className="notice"><ErrorNote>{field.loadError}</ErrorNote><button className="text-button" onClick={field.refresh}>Retry</button></div>}
-      {page === 'home' && <Home records={field.recent} counts={field.counts} pending={field.initialLoading} onChange={navigate} onOpen={openRecord} onFilterEmployee={openEmployeeRecords} onFilterKind={openKindRecords} />}
+      {page === 'home' && <Home user={user} profile={profile} records={field.recent} counts={field.counts} pending={field.initialLoading} onChange={navigate} onOpen={openRecord} onFilterEmployee={openEmployeeRecords} onFilterKind={openKindRecords} />}
       {page === 'records' && <>
         {isLimitedUser && <div className="quick-checkin-actions" style={{ marginBottom: 14 }}>
           <button type="button" className="secondary" onClick={() => navigate('site_visit')}><Plus size={17} /> Mark another site visit</button>
@@ -468,12 +499,27 @@ function Workspace({ user, initialPage, onLogout }) {
         onMonth={(month) => { setReportMonth(month); setReportDay(''); }}
         onSelect={(employee) => { setReportEmployee(employee); setReportDay(''); }}
         onSelectDay={setReportDay} onOpen={openRecord} /></LoadingSection>}
-      {action && <>
+      {page === 'attendance' && <>
+        {!isLimitedUser && <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>}
+        <div className="page-heading"><h1>Smart Attendance</h1><p>Camera starts automatically with live GPS stamp. Tap Log In or Log Out to save.</p></div>
+        <SmartAttendance user={user} records={field.recent} onSave={async (rec) => { await field.save(rec); setNotice('Attendance saved.'); }} onOpenRecord={openRecord} />
+      </>}
+      {page !== 'attendance' && action && <>
         {!isLimitedUser && <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>}
         <div className="page-heading"><h1>{action.title}</h1><p>{isLimitedUser
           ? (page === 'site_visit' ? 'Enter the site name, take a photo, and save each site visit.' : 'Enter your name and site, take a photo, and save your check-in.')
           : action.description}</p></div>
         <action.form user={user} onSave={handleSave} restored={restored} />
+      </>}
+      {page === 'data_access' && <>
+        <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>
+        <div className="page-heading"><h1>Data Access</h1><p>Admin controls for profiles, logs, shift rules, geofences, salary &amp; backups.</p></div>
+        <DataAccessHub user={user} localRecords={field.recent} onOpenRecord={openRecord} />
+      </>}
+      {page === 'inventory' && <>
+        <button className="back" onClick={() => navigate('home')}><ArrowLeft size={18} /> Dashboard</button>
+        <div className="page-heading"><h1>Inventory</h1><p>Manage equipment, cables, meters and stock levels.</p></div>
+        <InventoryPage />
       </>}
       {page === 'details' && <>
         <button className="back" onClick={() => navigate(origin)}><ArrowLeft size={18} /> Back</button>
@@ -489,7 +535,7 @@ function Workspace({ user, initialPage, onLogout }) {
 }
 
 function AdminWorkspace({ user, onLogout }) {
-  const [settings, setSettings] = useState(false);
+  const [tab, setTab] = useState('accounts');
   const [error, setError] = useState('');
 
   async function logout() {
@@ -505,8 +551,9 @@ function AdminWorkspace({ user, onLogout }) {
     <header className="topbar"><div className="top-inner">
       <Brand admin />
       <nav className="bottom-nav" aria-label="Admin navigation">
-        <button aria-current={!settings ? 'page' : undefined} onClick={() => setSettings(false)}><ShieldCheck size={20} /> Accounts</button>
-        <button aria-current={settings ? 'page' : undefined} onClick={() => setSettings(true)}><Settings size={20} /> My sign-in</button>
+        <button aria-current={tab === 'accounts' ? 'page' : undefined} onClick={() => setTab('accounts')}><ShieldCheck size={20} /> Accounts</button>
+        <button aria-current={tab === 'profiles' ? 'page' : undefined} onClick={() => setTab('profiles')}><Users size={20} /> Profiles & Resets</button>
+        <button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => setTab('settings')}><Settings size={20} /> My sign-in</button>
       </nav>
       <div className="profile"><span>{user.name}</span>
         <button type="button" className="logout" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={19} /></button>
@@ -514,9 +561,12 @@ function AdminWorkspace({ user, onLogout }) {
     </div></header>
     <main className="dashboard">
       <ErrorNote>{error}</ErrorNote>
-      {settings ? <>
-        <div className="page-heading"><h1>Account settings</h1><p>Update the username and password you use to sign in.</p></div>
+      {tab === 'settings' ? <>
+        <div className="page-heading"><h1>Account settings</h1><p>Update the mobile number/username and password you use to sign in.</p></div>
         <LoadingSection><AccountSettings user={user} /></LoadingSection>
+      </> : tab === 'profiles' ? <>
+        <div className="page-heading"><h1>Data Access</h1><p>Manage employee profiles, 3 auth photos, Gov IDs, attendance, salary &amp; backups.</p></div>
+        <DataAccessHub user={user} />
       </> : <LoadingSection><AdminAccounts user={user} /></LoadingSection>}
     </main>
   </div>;
@@ -524,14 +574,30 @@ function AdminWorkspace({ user, onLogout }) {
 
 function App() {
   const [user, setUser] = useState(undefined);
+  const [profile, setProfile] = useState(null);
   const [quickPage, setQuickPage] = useState(null);
+
   useEffect(() => watchSession(setUser), []);
+
+  useEffect(() => {
+    let active = true;
+    if (!user) {
+      setProfile(null);
+      return;
+    }
+    fetchMyProfile(user).then((p) => { if (active) setProfile(p); }).catch(() => { if (active) setProfile(null); });
+    return () => { active = false; };
+  }, [user?.id]);
+
   if (user === undefined) return <main className="login-page"><Brand /><p role="status">Opening workspace…</p></main>;
-  if (!user && !quickPage) return <Login onLogin={setUser} onQuickStart={(page) => setQuickPage(page)} />;
+  if (!user && !quickPage) return <LoginPage Brand={Brand} onLogin={setUser} onQuickStart={(page) => setQuickPage(page)} />;
   const activeUser = user || { id: 'public', name: 'Self check-in', isPublic: true };
+  if (user && mode === 'cloud' && profile?.must_change_password) {
+    return <ForcePasswordChange Brand={Brand} user={user} onChanged={() => setProfile({ ...profile, must_change_password: false })} />;
+  }
   const SignedInWorkspace = activeUser.isAdmin ? AdminWorkspace : Workspace;
-  return <SignedInWorkspace key={activeUser.id + (quickPage || '')} user={activeUser} initialPage={quickPage}
-    onLogout={() => { setUser(null); setQuickPage(null); }} />;
+  return <SignedInWorkspace key={activeUser.id + (quickPage || '')} user={activeUser} profile={profile} initialPage={quickPage}
+    onLogout={() => { setUser(null); setProfile(null); setQuickPage(null); }} />;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

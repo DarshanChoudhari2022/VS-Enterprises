@@ -13,7 +13,8 @@
     "android:sync:employee": "vite build --mode employee && cap sync android",
     "managers:prepare": "node scripts/managers.mjs",
     "managers:provision": "node scripts/managers.mjs --provision",
-    "employees:provision": "node scripts/employees.mjs"
+    "employees:provision": "node scripts/employees.mjs",
+    "backup": "node scripts/backup.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",

@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import { ArrowRight, Camera, KeyRound, MapPin, ShieldCheck } from 'lucide-react';
+import { ArrowRight, KeyRound, ShieldCheck } from 'lucide-react';
 import { ErrorNote } from '../forms.jsx';
 import { validateMobile, validateNewPassword } from '../domain/auth.js';
 import { changePassword, employeeEdition, mode, requestPasswordReset, signIn } from '../repository.js';
 
-export function LoginPage({ onLogin, onQuickStart, Brand }) {
+export function LoginPage({ onLogin, Brand }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [loginAs, setLoginAs] = useState(employeeEdition ? 'employee' : 'manager');
   const [showReset, setShowReset] = useState(false);
   const [resetMobile, setResetMobile] = useState('');
   const [resetReason, setResetReason] = useState('');
@@ -21,7 +20,7 @@ export function LoginPage({ onLogin, onQuickStart, Brand }) {
     setError('');
     setNotice('');
     try {
-      onLogin(await signIn(fields.get('username'), fields.get('password'), loginAs));
+      onLogin(await signIn(fields.get('username'), fields.get('password')));
     } catch (failure) {
       setError(failure.message || 'Sign-in failed. Try again.');
     } finally {
@@ -50,34 +49,12 @@ export function LoginPage({ onLogin, onQuickStart, Brand }) {
 
   return <main className="login-page">
     <Brand />
-    {mode !== 'invalid' && <div className="login-card quick-checkin-card">
-      <h2>Employee check-in</h2>
-      <p className="help">No manager login required to mark attendance or site visits.</p>
-      <div className="quick-checkin-actions">
-        <button type="button" className="primary" onClick={() => onQuickStart('attendance')}>
-          <Camera size={18} /> Mark attendance
-        </button>
-        <button type="button" className="secondary" onClick={() => onQuickStart('site_visit')}>
-          <MapPin size={18} /> Mark site visit
-        </button>
-      </div>
-    </div>}
-
     <div className="login-card">
       <span className="feature-icon attendance"><ShieldCheck size={25} /></span>
-      <h1>{demo ? 'Field operations preview' : showReset ? 'Request password reset' : loginAs === 'employee' ? 'Employee sign-in' : 'Manager sign-in'}</h1>
+      <h1>{demo ? 'Field operations preview' : showReset ? 'Request password reset' : 'Sign in'}</h1>
       <p>{demo ? 'Try attendance, site visits, site work and advances. Preview records stay on this device.'
         : showReset ? 'Enter your registered mobile number. An Admin will approve and issue a new temporary password.'
-        : 'Sign in with your mobile number (or username) and password.'}</p>
-
-      {!demo && !employeeEdition && !showReset && mode !== 'invalid' && (
-        <div className="filters login-role-tabs" role="tablist" aria-label="Account type">
-          <button type="button" role="tab" aria-selected={loginAs === 'manager'} aria-pressed={loginAs === 'manager'}
-            onClick={() => { setLoginAs('manager'); setError(''); }}>Manager / Admin</button>
-          <button type="button" role="tab" aria-selected={loginAs === 'employee'} aria-pressed={loginAs === 'employee'}
-            onClick={() => { setLoginAs('employee'); setError(''); }}>Employee</button>
-        </div>
-      )}
+        : 'Sign in with your Manager, Employee, or Admin mobile number and password.'}</p>
 
       {notice && <div className="notice" role="status" style={{ marginTop: 12 }}><span>{notice}</span></div>}
 

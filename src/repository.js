@@ -8,7 +8,7 @@ const url = demoBuild ? undefined : import.meta.env.VITE_SUPABASE_URL;
 const key = demoBuild ? undefined : import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const mode = url && key ? 'cloud' : url || key || employeeEdition ? 'invalid' : 'demo';
 export const supabase = mode === 'cloud'
-  ? createClient(url, key, { auth: { detectSessionInUrl: false }, global: { fetch: boundedFetch } })
+  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }, global: { fetch: boundedFetch } })
   : null;
 const demoStore = createStore('vs-enterprises', 'demo-field-records');
 const demoUser = { id: 'demo', name: 'Demo manager' };
@@ -80,7 +80,7 @@ export function watchSession(onChange) {
   return () => data.subscription.unsubscribe();
 }
 
-export async function signIn(username, password, kind = loginKind) {
+export async function signIn(username, password, kind = employeeEdition ? 'employee' : 'any') {
   if (mode === 'demo') {
     sessionStorage.setItem('vs-demo', '1');
     return demoUser;

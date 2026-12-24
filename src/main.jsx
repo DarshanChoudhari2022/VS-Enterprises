@@ -575,7 +575,6 @@ function AdminWorkspace({ user, onLogout }) {
 function App() {
   const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(null);
-  const [quickPage, setQuickPage] = useState(null);
 
   useEffect(() => watchSession(setUser), []);
 
@@ -590,14 +589,13 @@ function App() {
   }, [user?.id]);
 
   if (user === undefined) return <main className="login-page"><Brand /><p role="status">Opening workspace…</p></main>;
-  if (!user && !quickPage) return <LoginPage Brand={Brand} onLogin={setUser} onQuickStart={(page) => setQuickPage(page)} />;
-  const activeUser = user || { id: 'public', name: 'Self check-in', isPublic: true };
-  if (user && mode === 'cloud' && profile?.must_change_password) {
+  if (!user) return <LoginPage Brand={Brand} onLogin={setUser} />;
+  if (mode === 'cloud' && profile?.must_change_password) {
     return <ForcePasswordChange Brand={Brand} user={user} onChanged={() => setProfile({ ...profile, must_change_password: false })} />;
   }
-  const SignedInWorkspace = activeUser.isAdmin ? AdminWorkspace : Workspace;
-  return <SignedInWorkspace key={activeUser.id + (quickPage || '')} user={activeUser} profile={profile} initialPage={quickPage}
-    onLogout={() => { setUser(null); setProfile(null); setQuickPage(null); }} />;
+  const SignedInWorkspace = user.isAdmin ? AdminWorkspace : Workspace;
+  return <SignedInWorkspace key={user.id} user={user} profile={profile}
+    onLogout={() => { setUser(null); setProfile(null); }} />;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

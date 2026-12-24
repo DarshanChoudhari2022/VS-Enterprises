@@ -5,7 +5,7 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "in.vsenterprises.field"
-        manifestPlaceholders.launcherLabel = "VS Enterprises Manager"
+        manifestPlaceholders.launcherLabel = "VS Enterprises"
         manifestPlaceholders.launcherIcon = "@drawable/vs_launcher"
         if (project.hasProperty("vsEmployee")) {
             applicationIdSuffix ".employee"
